@@ -56,7 +56,10 @@ class MainActivity : Activity() {
         head.orientation = LinearLayout.VERTICAL
 
         val title = TextView(this)
-        title.text = "⌨️ বাংলা কিবোর্ড"
+        val ver = try {
+            packageManager.getPackageInfo(packageName, 0).versionName
+        } catch (e: Exception) { "" }
+        title.text = "⌨️ বাংলা কিবোর্ড  v$ver"
         title.textSize = 20f
         title.setPadding(0, 0, 0, dp(6))
         head.addView(title)
@@ -179,7 +182,8 @@ class MainActivity : Activity() {
 
 বাংলা (অভ্র): ইংরেজি অক্ষরে লিখুন, বাংলা হবে।
    যেমন  ami → আমি,  bangla → বাংলা
-   ঁ  ্  ?  !  — ১২৩ পাতায় (নিচের বাম দিকের ১২৩ কী)।
+   ঁ  ্  শ  ষ  ?  !  — ১২৩ পাতায় (নিচের বাম দিকের ১২৩ কী)।
+     • ষ এক চাপেই: ১২৩ → ষ   (অভ্র নিয়মে: শিফট + s + h = Sh)
      • হ্যাঁ = h + y + a  (তারপর ১২৩ পাতার ঁ)
      • ক্ষ = k k h
      • ধন্যবাদ = dhonyobad

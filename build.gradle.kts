@@ -9,8 +9,8 @@ android {
         applicationId = "com.bangla.keyboard"
         minSdk = 24
         targetSdk = 34
-        versionCode = 10
-        versionName = "3.7"
+        versionCode = 11
+        versionName = "3.8"
     }
     // Fixed debug key committed in the repo, so every CI build is signed with
     // the same certificate and new APKs install over old ones without wiping data.

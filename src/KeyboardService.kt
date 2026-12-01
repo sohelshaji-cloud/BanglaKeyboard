@@ -541,11 +541,14 @@ class KeyboardService : InputMethodService() {
             keysBox.addView(r)
         }
         // The signs that no longer sit on the main row live here, one tap from ১২৩.
+        // শ and ষ are here too, so nobody has to work out the Shift trick.
         val s1 = row()
         s1.addView(key("?", 1f, th.fn) { flush(); commit("?") })
         s1.addView(key("!", 1f, th.fn) { flush(); commit("!") })
         s1.addView(key("ঁ", 1f, th.fn) { flush(); commit("ঁ") })
         s1.addView(key("্", 1f, th.fn) { flush(); commit("\u09CD") })
+        s1.addView(key("শ", 1f, th.fn) { flush(); commit("শ") })
+        s1.addView(key("ষ", 1f, th.fn) { flush(); commit("ষ") })
         s1.addView(key("।", 1f, th.fn) { flush(); commit("।") })
         s1.addView(key("৳", 1f, th.fn) { flush(); commit("৳") })
         keysBox.addView(s1)
