@@ -593,11 +593,9 @@ class KeyboardService : InputMethodService() {
         val bn = mode == M_BN
         val b = row()
         b.addView(key(if (bn) "১২৩" else "123", 1.15f, th.fn) { mode = M_NUM; build() })
-        b.addView(key("😊", 0.95f, th.fn, ts = 19f) {
-            panel = if (panel == P_EMOJI) P_NONE else P_EMOJI; build()
-        })
-        // No 🌐 key in this layout — hold the spacebar to change language.
-        b.addView(key(spaceLabel(), 3.4f, hold = { switchLang() }) { space() })
+        // The emoji key lives in the toolbar only — no duplicate here.
+        // Language is switched from the toolbar, or by holding the spacebar.
+        b.addView(key(spaceLabel(), 4.35f, hold = { switchLang() }) { space() })
         b.addView(key(if (bn) "।" else ".", 0.85f) { punct(if (bn) "।" else ".") })
         b.addView(key("↵", 1.2f, th.fn) { enter() })
         return b
