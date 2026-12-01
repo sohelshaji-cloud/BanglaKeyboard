@@ -220,19 +220,17 @@ class KeyboardService : InputMethodService() {
 
     private fun buildTop() {
         topBar.removeAllViews()
-        // A real globe button, so the language switch can never be missed.
-        topBar.addView(key("🌐", 0.8f, th.accent, 36, 16f) { switchLang() })
         status = TextView(this)
         style(status, 13f, Gravity.CENTER_VERTICAL or Gravity.CENTER)
         status.setPadding(dp(6), 0, dp(6), 0)
         status.isSingleLine = true
-        status.text = "🌐 " + NAMES[mode]
+        status.text = NAMES[mode]
         status.isClickable = false
-        val slp = LinearLayout.LayoutParams(0, dp(36), 1.15f)
+        val slp = LinearLayout.LayoutParams(0, dp(34), 1.5f)
         slp.setMargins(dp(3), dp(3), dp(3), dp(3))
         topBar.addView(status, slp)
-        // ALT lives up here too — the symbol pages are one tap away from any layout.
-        topBar.addView(key("ALT", 0.75f, if (mode == M_SYM) th.accent else th.fn, 36, 14f) {
+        // ALT lives up here — the symbol pages are one tap away from any layout.
+        topBar.addView(key("ALT", 1.2f, if (mode == M_SYM) th.accent else th.fn, 34, 14f) {
             if (mode == M_SYM) {
                 mode = lastMode; build()
             } else {
@@ -243,15 +241,15 @@ class KeyboardService : InputMethodService() {
         })
         // the speech button sits in the middle of the toolbar
         topBar.addView(micKey())
-        topBar.addView(key("📌", 0.9f, th.fn, 36, 16f) { panel = if (panel == P_PIN) P_NONE else P_PIN; build() })
-        topBar.addView(key("😊", 0.9f, th.fn, 36, 16f) { panel = if (panel == P_EMOJI) P_NONE else P_EMOJI; build() })
-        topBar.addView(key("⚙", 0.9f, th.fn, 36, 16f) { openSettings() })
+        topBar.addView(key("📌", 0.9f, th.fn, 34, 16f) { panel = if (panel == P_PIN) P_NONE else P_PIN; build() })
+        topBar.addView(key("😊", 0.9f, th.fn, 34, 16f) { panel = if (panel == P_EMOJI) P_NONE else P_EMOJI; build() })
+        topBar.addView(key("⚙", 0.9f, th.fn, 34, 16f) { openSettings() })
     }
 
     /** The mic key — a drawn microphone like the voice buttons in AI apps, red while listening. */
     private fun micKey(): View {
         val f = FrameLayout(this)
-        val lp = LinearLayout.LayoutParams(0, dp(36), 1.1f)
+        val lp = LinearLayout.LayoutParams(0, dp(34), 1.1f)
         lp.setMargins(dp(3), dp(3), dp(3), dp(3))
         f.layoutParams = lp
         f.background = keyBg(th.key, if (micOn) MIC_ON else 0)
@@ -608,14 +606,16 @@ class KeyboardService : InputMethodService() {
     private fun bottomRow(): LinearLayout {
         val bn = mode == M_BN
         val b = row()
-        // Left and right groups carry the same total weight, so the spacebar sits in the middle.
-        b.addView(key(if (bn) "১২৩" else "123", 1.1f, th.fn) { mode = M_NUM; build() })
-        b.addView(key(",", 0.85f) { punct(",") })
-        b.addView(key(if (bn) "।" else ".", 0.85f, hold = { punct("?") }) { punct(if (bn) "।" else ".") })
+        // The globe sits at the very bottom-left. Both sides carry equal weight, so the
+        // spacebar still lands in the middle.
+        b.addView(key("🌐", 0.8f, th.accent, ts = 16f) { switchLang() })
+        b.addView(key(if (bn) "১২৩" else "123", 1.0f, th.fn) { mode = M_NUM; build() })
+        b.addView(key(",", 0.8f) { punct(",") })
+        b.addView(key(if (bn) "।" else ".", 0.8f, hold = { punct("?") }) { punct(if (bn) "।" else ".") })
         b.addView(key(spaceLabel(), 3.0f, hold = { switchLang() }) { space() })
-        b.addView(key("?", 0.85f) { punct("?") })
-        b.addView(key("!", 0.85f) { punct("!") })
-        b.addView(key("↵", 1.1f, th.fn) { enter() })
+        b.addView(key("?", 1.1f) { punct("?") })
+        b.addView(key("!", 1.1f) { punct("!") })
+        b.addView(key("↵", 1.2f, th.fn) { enter() })
         return b
     }
 
@@ -655,7 +655,7 @@ class KeyboardService : InputMethodService() {
 
         val sv = ScrollView(this)
         sv.addView(col)
-        keysBox.addView(sv, LinearLayout.LayoutParams(-1, dp(210)))
+        keysBox.addView(sv, LinearLayout.LayoutParams(-1, dp(200)))
     }
 
     private fun buildEmoji() {
@@ -679,7 +679,7 @@ class KeyboardService : InputMethodService() {
 
         val sv = ScrollView(this)
         sv.addView(col)
-        keysBox.addView(sv, LinearLayout.LayoutParams(-1, dp(210)))
+        keysBox.addView(sv, LinearLayout.LayoutParams(-1, dp(200)))
     }
 
     /* --------------------------------------------------------------- typing */
@@ -943,8 +943,7 @@ class KeyboardService : InputMethodService() {
     }
 
     private fun updateStatus() {
-        // keep the globe on the label — without it the language chip is unrecognisable
-        if (::status.isInitialized) status.text = "🌐 " + NAMES[mode]
+        if (::status.isInitialized) status.text = NAMES[mode]
     }
 
     /* ------------------------------------------------------------ lifecycle */
