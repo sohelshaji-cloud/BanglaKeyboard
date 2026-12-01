@@ -269,8 +269,8 @@ class MainActivity : Activity() {
         col.addView(ksp)
 
         val sb = SeekBar(this)
-        sb.max = 44
-        sb.progress = (prefs.keyHeight - 40).coerceIn(0, 44)
+        sb.max = 52
+        sb.progress = (prefs.keyHeight - 32).coerceIn(0, 52)
 
         val sizeVal = TextView(this)
         sizeVal.setPadding(0, dp(12), 0, dp(2))
@@ -279,13 +279,13 @@ class MainActivity : Activity() {
 
         val presets = LinearLayout(this)
         presets.orientation = LinearLayout.HORIZONTAL
-        listOf("ছোট" to 44, "মাঝারি" to 54, "বড়" to 64, "খুব বড়" to 76).forEach { (nm, h) ->
+        listOf("ছোট" to 32, "মাঝারি" to 44, "বড়" to 56, "খুব বড়" to 72).forEach { (nm, h) ->
             val b = Button(this)
             b.text = nm
             b.isAllCaps = false
             b.setOnClickListener {
                 prefs.keyHeight = h
-                sb.progress = h - 40
+                sb.progress = h - 32
                 sizeText()
             }
             presets.addView(b, LinearLayout.LayoutParams(0, -2, 1f))
@@ -293,7 +293,7 @@ class MainActivity : Activity() {
 
         sb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar?, pr: Int, u: Boolean) {
-                prefs.keyHeight = 40 + pr
+                prefs.keyHeight = 32 + pr
                 sizeText()
             }
             override fun onStartTrackingTouch(s: SeekBar?) {}

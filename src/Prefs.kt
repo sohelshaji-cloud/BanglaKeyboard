@@ -9,10 +9,12 @@ class Prefs(ctx: Context) {
     init {
         // The keyboard has been shrunk twice. Anyone still sitting on an older default
         // comes along; a size the user chose himself is never touched.
-        if (!sp.getBoolean("size40", false)) {
+        if (!sp.getBoolean("size32", false)) {
             val v = sp.getInt("keyH", 0)
-            if (v == 0 || v == 56 || v == 48 || v == 44 || v == 42) sp.edit().putInt("keyH", 40).apply()
-            sp.edit().putBoolean("size40", true).apply()
+            if (v == 0 || v == 56 || v == 48 || v == 44 || v == 42 || v == 40) {
+                sp.edit().putInt("keyH", 32).apply()
+            }
+            sp.edit().putBoolean("size32", true).apply()
         }
     }
 
@@ -21,7 +23,7 @@ class Prefs(ctx: Context) {
         set(v) { sp.edit().putInt("theme", v).apply() }
 
     var keyHeight: Int
-        get() = sp.getInt("keyH", 40)
+        get() = sp.getInt("keyH", 32)
         set(v) { sp.edit().putInt("keyH", v).apply() }
 
     var sound: Boolean
