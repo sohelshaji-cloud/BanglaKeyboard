@@ -2,19 +2,26 @@ package com.bangla.keyboard
 
 object Avro {
     private val CONS = mapOf(
-        "kkh" to "ক\u09CDষ", "GG" to "জ\u09CDঞ", "chh" to "ছ", "kh" to "খ", "gh" to "ঘ", "Ng" to "ঙ", "NG" to "ঞ",
+        "kkh" to "ক\u09CDষ", "kSh" to "ক\u09CDষ", "GY" to "জ\u09CDঞ", "jny" to "জ\u09CDঞ",
+        "chh" to "ছ", "Ch" to "ছ", "kh" to "খ", "gh" to "ঘ", "Ng" to "ঙ", "NG" to "ঞ", "n~" to "ঞ",
         "ch" to "চ", "jh" to "ঝ", "Th" to "ঠ", "Dh" to "ঢ", "th" to "থ", "dh" to "ধ", "ph" to "ফ", "bh" to "ভ",
-        "sh" to "শ", "Sh" to "ষ", "Rh" to "ঢ়", "k" to "ক", "g" to "গ", "c" to "চ", "j" to "জ", "T" to "ট",
-        "D" to "ড", "N" to "ণ", "t" to "ত", "d" to "দ", "n" to "ন", "p" to "প", "f" to "ফ", "b" to "ব",
+        "sh" to "শ", "Sh" to "ষ", "Rh" to "ঢ়", "k" to "ক", "q" to "ক", "g" to "গ", "c" to "চ", "j" to "জ", "T" to "ট",
+        "D" to "ড", "N" to "ণ", "t" to "ত", "d" to "দ", "n" to "ন", "p" to "প", "f" to "ফ", "b" to "ব", "w" to "ব",
         "v" to "ভ", "m" to "ম", "z" to "য", "r" to "র", "l" to "ল", "S" to "শ", "s" to "স", "h" to "হ",
-        "R" to "ড়", "y" to "য়", "q" to "ক", "x" to "ক\u09CDস"
+        "R" to "ড়", "y" to "য়", "Y" to "য়", "x" to "ক\u09CDস"
     )
     private val VOW = mapOf(
-        "rri" to ("ঋ" to "ৃ"), "OI" to ("ঐ" to "ৈ"), "OU" to ("ঔ" to "ৌ"), "oi" to ("ঐ" to "ৈ"),
-        "ou" to ("ঔ" to "ৌ"), "a" to ("আ" to "া"), "i" to ("ই" to "ি"), "I" to ("ঈ" to "ী"),
-        "u" to ("উ" to "ু"), "U" to ("ঊ" to "ূ"), "e" to ("এ" to "ে"), "O" to ("ও" to "ো"), "o" to ("অ" to "")
+        "rri" to ("ঋ" to "ৃ"),
+        "aa" to ("আ" to "া"), "A" to ("আ" to "া"),
+        "ii" to ("ঈ" to "ী"), "ee" to ("ঈ" to "ী"), "I" to ("ঈ" to "ী"),
+        "oo" to ("উ" to "ু"), "uu" to ("ঊ" to "ূ"), "U" to ("ঊ" to "ূ"),
+        "OI" to ("ঐ" to "ৈ"), "oi" to ("ঐ" to "ৈ"), "OU" to ("ঔ" to "ৌ"), "ou" to ("ঔ" to "ৌ"),
+        "a" to ("আ" to "া"), "i" to ("ই" to "ি"), "u" to ("উ" to "ু"),
+        "e" to ("এ" to "ে"), "E" to ("এ" to "ে"), "O" to ("ও" to "ো"), "o" to ("অ" to "")
     )
-    private val SIGN = mapOf("ng" to "ং", ":" to "ঃ", "^" to "ঁ")
+    private val SIGN = mapOf(
+        "t``" to "ৎ", ",," to "\u09CD", "ng" to "ং", "M" to "ং",
+        ":" to "ঃ", "H" to "ঃ", "^" to "ঁ", "~" to "ঁ")
     private const val BD = "০১২৩৪৫৬৭৮৯"
 
     fun convert(w: String): String {
@@ -28,7 +35,16 @@ object Avro {
                 if (i + l <= w.length) {
                     val s = w.substring(i, i + l)
                     val c = CONS[s]; val v = VOW[s]; val g = SIGN[s]
-                    if (c != null) { if (pc) sb.append("\u09CD"); sb.append(c); pc = true; i += l; done = true }
+                    if (c != null) {
+                        // y / Y straight after a consonant is the jofola ্য — never য়
+                        if (s == "y" || s == "Y") {
+                            if (pc) sb.append("\u09CD\u09AF") else sb.append("য়")
+                        } else {
+                            if (pc) sb.append("\u09CD")
+                            sb.append(c)
+                        }
+                        pc = true; i += l; done = true
+                    }
                     else if (v != null) { sb.append(if (pc) v.second else v.first); pc = false; i += l; done = true }
                     else if (g != null) { sb.append(g); pc = false; i += l; done = true }
                 }

@@ -5,12 +5,81 @@ import org.junit.Test
 
 class EnginesTest {
 
+    /* ------------------------------------------------ Avro Phonetic (Omicronlab) */
+
     @Test
     fun avroWords() {
         assertEquals("আমি", Avro.convert("ami"))
         assertEquals("বাংলা", Avro.convert("bangla"))
+        assertEquals("আমার", Avro.convert("amar"))
+        assertEquals("তুমি", Avro.convert("tumi"))
         assertEquals("কি", Avro.convert("ki"))
         assertEquals("কথা", Avro.convert("kotha"))
+        assertEquals("খুব", Avro.convert("khub"))
+        assertEquals("বন্ধু", Avro.convert("bondhu"))
+        assertEquals("সুন্দর", Avro.convert("sundor"))
+        assertEquals("কর্ম", Avro.convert("kormo"))
+        assertEquals("বাংলাদেশ", Avro.convert("bangladesh"))
+        assertEquals("পৃথিবী", Avro.convert("prrithibI"))
+    }
+
+    @Test
+    fun avroHaAndHyan() {
+        assertEquals("হ", Avro.convert("h"))
+        assertEquals("হা", Avro.convert("ha"))
+        assertEquals("হ্যা", Avro.convert("hya"))
+        assertEquals("হ্যাঁ", Avro.convert("hya^"))
+        assertEquals("হ্যাঁ", Avro.convert("hya~"))
+        assertEquals("হ্যাঁ", Avro.convert("hza^"))
+        assertEquals("ধন্যবাদ", Avro.convert("dhonyobad"))
+    }
+
+    /** y after a consonant must be the jofola ্য, never য় — the old engine got this wrong. */
+    @Test
+    fun avroJofola() {
+        assertEquals("ক্য", Avro.convert("ky"))
+        assertEquals("হ্য", Avro.convert("hy"))
+        assertEquals("য়", Avro.convert("y"))
+        assertEquals("আয়", Avro.convert("ay"))
+    }
+
+    @Test
+    fun avroHasantaAndClusters() {
+        assertEquals("ক্", Avro.convert("k,,"))
+        assertEquals("ক্ষ", Avro.convert("kkh"))
+        assertEquals("ক্ষ", Avro.convert("kSh"))
+        assertEquals("ক্ষ", Avro.convert("k,,Sh"))
+        assertEquals("ৎ", Avro.convert("t``"))
+        assertEquals("জ্ঞ", Avro.convert("GY"))
+        assertEquals("জ্ঞ", Avro.convert("jny"))
+        assertEquals("ক্স", Avro.convert("x"))
+    }
+
+    @Test
+    fun avroLongVowelsAndCaps() {
+        assertEquals("ঈ", Avro.convert("ee"))
+        assertEquals("ঈ", Avro.convert("ii"))
+        assertEquals("ঈ", Avro.convert("I"))
+        assertEquals("উ", Avro.convert("oo"))
+        assertEquals("ঊ", Avro.convert("uu"))
+        assertEquals("আ", Avro.convert("A"))
+        assertEquals("এ", Avro.convert("E"))
+        assertEquals("ব", Avro.convert("w"))
+        assertEquals("য়", Avro.convert("Y"))
+        assertEquals("ছ", Avro.convert("Ch"))
+        assertEquals("ঞ", Avro.convert("n~"))
+        assertEquals("ং", Avro.convert("M"))
+        assertEquals("ঃ", Avro.convert("H"))
+    }
+
+    /** bhalo keeps the inherent vowel (ভাল); the ও-kar needs a capital O (bhalO). */
+    @Test
+    fun avroWordFinalO() {
+        assertEquals("ভাল", Avro.convert("bhalo"))
+        assertEquals("ভালো", Avro.convert("bhalO"))
+        assertEquals("ভালো", Avro.convert("valO"))
+        assertEquals("ঢাকা", Avro.convert("Dhaka"))
+        assertEquals("ধাকা", Avro.convert("dhaka"))
     }
 
     @Test

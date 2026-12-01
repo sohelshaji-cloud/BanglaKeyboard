@@ -357,7 +357,7 @@ class KeyboardService : InputMethodService() {
                     var d = 300L
                     val r = object : Runnable {
                         override fun run() {
-                            if (SystemClock.uptimeMillis() - downAt > 2600) {
+                            if (SystemClock.uptimeMillis() - downAt > 3500) {
                                 stopRepeat()
                                 v.isPressed = false
                                 clearAll()
@@ -436,7 +436,13 @@ class KeyboardService : InputMethodService() {
         listOf("qwertyuiop", "asdfghjkl", "zxcvbnm").forEachIndexed { i, s ->
             val r = row()
             if (i == 2) r.addView(key("⇧", 1.6f, if (shift) th.accent else th.fn) { shift = !shift; build() })
-            s.forEach { c -> r.addView(key(label(c), hold = { holdLetter(c) }) { onLetter(c) }) }
+            s.forEach { c ->
+                // Only the copy/paste shortcut letters keep a long-press. Every other letter
+                // must still fire a normal tap — a slightly long press used to send "H" instead
+                // of "h", which is why "ha" came out as "Hআ".
+                val h: (() -> Unit)? = if (c in "cvxaz") ({ holdLetter(c) }) else null
+                r.addView(key(label(c), hold = h) { onLetter(c) })
+            }
             if (i == 2) r.addView(backspaceKey(1.6f))
             keysBox.addView(r)
         }
@@ -565,16 +571,22 @@ class KeyboardService : InputMethodService() {
     }
 
     private fun bottomRow(): LinearLayout {
+        val bn = mode == M_BN
         val b = row()
-        b.addView(key("🌐", 1.0f, th.fn) { switchLang() })
-        b.addView(key(if (mode == M_BN) "১২৩" else "123", 1.15f, th.fn) { mode = M_NUM; build() })
-        b.addView(key("◀", 0.8f, th.fn) { moveCursor(true) })
-        b.addView(key(spaceLabel(), 2.4f) { space() })
-        b.addView(key("▶", 0.8f, th.fn) { moveCursor(false) })
-        b.addView(key(if (mode == M_BN) "।" else ".", 0.85f) { punct(if (mode == M_BN) "।" else ".") })
-        b.addView(key("?", 0.85f) { punct("?") })
-        b.addView(key("!", 0.85f) { punct("!") })
-        b.addView(key("↵", 1.1f, th.fn) { enter() })
+        b.addView(key("🌐", 0.9f, th.fn) { switchLang() })
+        b.addView(key(if (bn) "১২৩" else "123", 1.0f, th.fn) { mode = M_NUM; build() })
+        b.addView(key("◀", 0.7f, th.fn) { moveCursor(true) })
+        b.addView(key(spaceLabel(), if (bn) 1.75f else 2.85f) { space() })
+        b.addView(key("▶", 0.7f, th.fn) { moveCursor(false) })
+        b.addView(key(if (bn) "।" else ".", 0.75f) { punct(if (bn) "।" else ".") })
+        b.addView(key("?", 0.75f) { punct("?") })
+        b.addView(key("!", 0.75f) { punct("!") })
+        if (bn) {
+            // one press each: হ + ঁ = হ্যাঁ, and ্ joins any two consonants
+            b.addView(key("ঁ", 0.75f, th.fn) { avroRaw("^") })
+            b.addView(key("্", 0.75f, th.fn) { avroRaw(",,") })
+        }
+        b.addView(key("↵", 1.0f, th.fn) { enter() })
         return b
     }
 
@@ -693,6 +705,12 @@ class KeyboardService : InputMethodService() {
         currentInputConnection?.setComposingText(Avro.convert(avro.toString()), 1)
     }
 
+    /** Feed a whole phonetic token at once — used by the ঁ and ্ keys. */
+    private fun avroRaw(s: String) {
+        avro.append(s)
+        currentInputConnection?.setComposingText(Avro.convert(avro.toString()), 1)
+    }
+
     private fun koKey(j: Char) {
         val out = Hangul.feed(ko, j)
         if (out.isNotEmpty()) { currentInputConnection?.commitText(out, 1); typed.append(out) }
@@ -794,7 +812,17 @@ class KeyboardService : InputMethodService() {
     private fun back() {
         cjReset()
         if (avro.isNotEmpty()) {
-            avro.deleteCharAt(avro.length - 1)
+            // Remove exactly one rendered character, not one raw keystroke: otherwise a
+            // three-key cluster such as ক্ষ (kkh) jumped to কক.
+            val full = Avro.convert(avro.toString())
+            var n = avro.length
+            while (n > 0) {
+                n--
+                if (Avro.convert(avro.substring(0, n)).length < full.length) break
+            }
+            val keep = avro.substring(0, n)
+            avro.setLength(0)
+            avro.append(keep)
             currentInputConnection?.setComposingText(Avro.convert(avro.toString()), 1)
             return
         }
@@ -903,6 +931,10 @@ class KeyboardService : InputMethodService() {
             else -> if (mode == M_NUM || mode == M_SYM) lastMode else mode
         }
         shift = false
+        // never let a half-typed word leak out of the previous field into this one
+        avro.setLength(0)
+        ko.clear()
+        cjReset()
         updateStatus()
     }
 
