@@ -311,7 +311,10 @@ class KeyboardService : InputMethodService() {
         tv.text = label
         tv.setPadding(0, 0, 0, 0)
         val hh = if (h == 0) prefs.keyHeight else h
-        style(tv, if (ts > 0f) ts else (hh * 0.30f).coerceIn(12f, 27f), Gravity.CENTER)
+        val base = if (ts > 0f) ts else (hh * 0.30f).coerceIn(12f, 27f)
+        // A two-line label (Latin over Bengali, e.g. "1\n১") gets clipped once the keys
+        // are small, so step the face down whenever the label wraps.
+        style(tv, if (label.contains('\n')) (base * 0.80f).coerceAtLeast(9f) else base, Gravity.CENTER)
         tv.background = keyBg(bg, stroke)
         val lp = LinearLayout.LayoutParams(0, dp(hh), w)
         lp.setMargins(dp(2), dp(3), dp(2), dp(3))
@@ -542,7 +545,7 @@ class KeyboardService : InputMethodService() {
         val r = row()
         "1234567890".forEach { d ->
             val lb = if (mode == M_BN && prefs.banglaDigits) "$d\n${BN_DIGITS[d - '0']}" else "$d"
-            r.addView(key(lb, hold = { flush(); commit(NUMSYM[d]!!) }) {
+            r.addView(key(lb, 1f, th.key, prefs.keyHeight + 4, hold = { flush(); commit(NUMSYM[d]!!) }) {
                 if (mode == M_BN) avroKey(d) else { flush(); commit(d.toString()) }
             })
         }
