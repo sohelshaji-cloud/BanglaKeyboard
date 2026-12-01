@@ -430,14 +430,7 @@ class KeyboardService : InputMethodService() {
     }
 
     private fun buildLetters() {
-        val r0 = row()
-        "1234567890".forEach { d ->
-            val lb = if (mode == M_BN && prefs.banglaDigits) "$d\n${BN_DIGITS[d - '0']}" else "$d"
-            r0.addView(key(lb, hold = { flush(); commit(NUMSYM[d]!!) }) {
-                if (mode == M_BN) avroKey(d) else { flush(); commit(d.toString()) }
-            })
-        }
-        keysBox.addView(r0)
+        keysBox.addView(digitRow())
 
         listOf("qwertyuiop", "asdfghjkl", "zxcvbnm").forEachIndexed { i, s ->
             val r = row()
@@ -466,6 +459,7 @@ class KeyboardService : InputMethodService() {
 
     /** 두벌식 — the QWERTY keyboard; each key shows the Latin letter and the jamo it types. */
     private fun buildKoDubeol() {
+        keysBox.addView(digitRow())
         listOf("qwertyuiop", "asdfghjkl", "zxcvbnm").forEachIndexed { i, s ->
             val r = row()
             if (i == 2) r.addView(key("⇧", 1.6f, if (shift) th.accent else th.fn) { shift = !shift; build() })
@@ -506,6 +500,7 @@ class KeyboardService : InputMethodService() {
 
     /** 천지인 — three columns: ㅣ ㆍ ㅡ on top, then the consonant keys. */
     private fun buildKoCheonjiin() {
+        keysBox.addView(digitRow())
         val r0 = row()
         Cheonjiin.VOWEL_KEYS.forEach { v ->
             r0.addView(key("$v", 1f, th.accent, prefs.keyHeight + 8) { koCjVowel(v) })
@@ -533,6 +528,18 @@ class KeyboardService : InputMethodService() {
         return v
     }
 
+    /** The shared 0-9 row. Long-press a digit for the symbol printed above it. */
+    private fun digitRow(): LinearLayout {
+        val r = row()
+        "1234567890".forEach { d ->
+            val lb = if (mode == M_BN && prefs.banglaDigits) "$d\n${BN_DIGITS[d - '0']}" else "$d"
+            r.addView(key(lb, hold = { flush(); commit(NUMSYM[d]!!) }) {
+                if (mode == M_BN) avroKey(d) else { flush(); commit(d.toString()) }
+            })
+        }
+        return r
+    }
+
     private fun buildNum() {
         listOf("123-", "456+", "789*", ".0/").forEach { s ->
             val r = row()
@@ -547,9 +554,8 @@ class KeyboardService : InputMethodService() {
             keysBox.addView(r)
         }
         val b = row()
-        b.addView(key("🌐", 1.1f, th.fn) { switchLang() })
         b.addView(key("ABC", 1.3f, th.fn) { mode = lastMode; build() })
-        b.addView(key("০/1", 1.0f, th.fn) { prefs.numBangla = !prefs.numBangla; build() })
+        b.addView(key("০১২/123", 1.3f, th.fn, ts = 15f) { prefs.numBangla = !prefs.numBangla; build() })
         b.addView(key("ALT", 1.0f, th.fn, ts = 17f) { mode = M_SYM; build() })
         b.addView(key("◀", 0.8f, th.fn) { moveCursor(true) })
         b.addView(key("space", 2.0f) { space() })
@@ -575,7 +581,6 @@ class KeyboardService : InputMethodService() {
         s1.addView(key("৳", 1f, th.fn) { flush(); commit("৳") })
         keysBox.addView(s1)
         val b = row()
-        b.addView(key("🌐", 1.0f, th.fn) { switchLang() })
         b.addView(key("ABC", 1.15f, th.fn) { mode = lastMode; build() })
         b.addView(key("১২৩", 1.1f, th.fn) { mode = M_NUM; build() })
         b.addView(key("ALT", 1.1f, if (symPage == 1) th.accent else th.fn, ts = 17f) {
@@ -595,8 +600,11 @@ class KeyboardService : InputMethodService() {
         b.addView(key(if (bn) "১২৩" else "123", 1.15f, th.fn) { mode = M_NUM; build() })
         // The emoji key lives in the toolbar only — no duplicate here.
         // Language is switched from the toolbar, or by holding the spacebar.
-        b.addView(key(spaceLabel(), 4.35f, hold = { switchLang() }) { space() })
-        b.addView(key(if (bn) "।" else ".", 0.85f) { punct(if (bn) "।" else ".") })
+        b.addView(key(spaceLabel(), 2.9f, hold = { switchLang() }) { space() })
+        b.addView(key(",", 0.8f) { punct(",") })
+        b.addView(key(if (bn) "।" else ".", 0.8f, hold = { punct("?") }) { punct(if (bn) "।" else ".") })
+        b.addView(key("?", 0.8f) { punct("?") })
+        b.addView(key("!", 0.8f) { punct("!") })
         b.addView(key("↵", 1.2f, th.fn) { enter() })
         return b
     }
@@ -715,12 +723,6 @@ class KeyboardService : InputMethodService() {
 
     private fun avroKey(ch: Char) {
         avro.append(ch)
-        currentInputConnection?.setComposingText(Avro.convert(avro.toString()), 1)
-    }
-
-    /** Feed a whole phonetic token at once — used by the ঁ and ্ keys. */
-    private fun avroRaw(s: String) {
-        avro.append(s)
         currentInputConnection?.setComposingText(Avro.convert(avro.toString()), 1)
     }
 

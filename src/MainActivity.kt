@@ -206,26 +206,30 @@ class MainActivity : Activity() {
 লেখা চেপে ধরে রাখুন (long-press):
    • C = কপি      • V = পেস্ট
    • X = কাট      • A = সব সিলেক্ট
-   • Z = আনডু     • অন্য অক্ষর = বড় হাতের অক্ষর
+   • Z = আনডু
+   (শুধু এই ৫টা অক্ষরে long-press কাজ করে; অন্য অক্ষরে সাধারণ চাপেই লেখা বসে)
 
 ⌫ — একবার চাপ = একটা মুছে।
 ⌫ — চেপে ধরে রাখলে = পুরো লেখা একসাথে মুছে যাবে।
 
-◀ ▶ — কার্সার বাম / ডানে সরান।
+◀ ▶ — কার্সার বাম / ডানে সরান (১২৩ ও সিম্বল পাতায়)।
 
 😊 — ইমোজি।   📌 — পিন করা লেখা।   ⚙ — সেটিংস।
 
 🎤 (উপরে ডান পাশে) — ভয়েস টাইপিং; AI অ্যাপের মতো মাইক আইকন,
    শোনার সময় লাল হয়ে যায়। বলার সাথে সাথেই লেখা উঠতে থাকবে।
 
-সব কিবোর্ডেই নিচের সারিতে আছে —  ।  ?  !  (প্রশ্নবোধক ও বিস্ময়চিহ্ন)।
+সব কিবোর্ডেই নিচের সারিতে আছে —  ,  ।  ?  !
+   (কমা, দাঁড়ি, প্রশ্নবোধক, বিস্ময়চিহ্ন)।  । বা . চেপে ধরলেও ? বসবে।
 
-প্রতীক কিবোর্ডে ২টি পাতা — "১/২" / "২/২" চেপে বদলান (৬০+ চিহ্ন)।
+সিম্বল পাতা — ১২৩ → ALT। ২টি পাতা, ALT চেপে বদলান (৮০+ চিহ্ন)।
+   দ্বিতীয় পাতার নিচে:  ঁ  ্  শ  ষ  ।  ৳
 
 সংখ্যা সারির কী চেপে ধরে রাখলে চিহ্ন (! @ # …) বসবে।
 
-⚙ সেটিংসে: থিম, বাটনের আকার, কোরিয়ান লেআউট (두벌식 / 세벌식 390 / 천지인),
-   কোরিয়ান কী-তে ইংরেজি অক্ষর দেখানো/লুকানো।
+⚙ সেটিংসে: থিম (৮টা), বাটনের আকার, কোরিয়ান লেআউট (두벌식 / 세벌식 390 / 천지인),
+   কী-এর নিচে বাংলা হিন্ট, বাংলা সংখ্যা (১২৩ / ০১২), শব্দ, কম্পন,
+   অটো-স্পেস, অটো-ক্যাপিটাল, ভয়েসের জন্য AI কী।
         """.trimIndent()
         AlertDialog.Builder(this).setTitle("ব্যবহার নির্দেশিকা").setMessage(msg)
             .setPositiveButton("বুঝেছি", null).show()
@@ -265,7 +269,15 @@ class MainActivity : Activity() {
         }
         col.addView(ksp)
 
-        label("🔠 বাটনের আকার (ছোট → বড়)")
+        val sb = SeekBar(this)
+        sb.max = 44
+        sb.progress = (prefs.keyHeight - 40).coerceIn(0, 44)
+
+        val sizeVal = TextView(this)
+        sizeVal.setPadding(0, dp(12), 0, dp(2))
+        fun sizeText() { sizeVal.text = "🔠 বাটনের আকার — এখন ${prefs.keyHeight} dp" }
+        sizeText()
+
         val presets = LinearLayout(this)
         presets.orientation = LinearLayout.HORIZONTAL
         listOf("ছোট" to 44, "মাঝারি" to 54, "বড়" to 64, "খুব বড়" to 76).forEach { (nm, h) ->
@@ -274,20 +286,23 @@ class MainActivity : Activity() {
             b.isAllCaps = false
             b.setOnClickListener {
                 prefs.keyHeight = h
-                Toast.makeText(this, "বাটনের আকার: $nm", Toast.LENGTH_SHORT).show()
+                sb.progress = h - 40
+                sizeText()
             }
             presets.addView(b, LinearLayout.LayoutParams(0, -2, 1f))
         }
-        col.addView(presets)
 
-        val sb = SeekBar(this)
-        sb.max = 44
-        sb.progress = (prefs.keyHeight - 40).coerceIn(0, 44)
         sb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(s: SeekBar?, pr: Int, u: Boolean) { prefs.keyHeight = 40 + pr }
+            override fun onProgressChanged(s: SeekBar?, pr: Int, u: Boolean) {
+                prefs.keyHeight = 40 + pr
+                sizeText()
+            }
             override fun onStartTrackingTouch(s: SeekBar?) {}
             override fun onStopTrackingTouch(s: SeekBar?) {}
         })
+
+        col.addView(sizeVal)
+        col.addView(presets)
         col.addView(sb)
 
         fun check(t: String, get: () -> Boolean, set: (Boolean) -> Unit) {
