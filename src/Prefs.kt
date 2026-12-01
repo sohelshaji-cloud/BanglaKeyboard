@@ -53,4 +53,9 @@ class Prefs(ctx: Context) {
     var model: String
         get() = sp.getString("model", "gemini-2.5-flash") ?: "gemini-2.5-flash"
         set(v) { sp.edit().putString("model", v).apply() }
+
+    /** Korean layout: 0 = 두벌식 (Dubeolsik), 1 = 세벌식 390, 2 = 천지인. */
+    var koLayout: Int
+        get() = sp.getInt("kolayout", 0)
+        set(v) { sp.edit().putInt("kolayout", v).apply() }
 }

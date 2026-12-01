@@ -45,4 +45,81 @@ class EnginesTest {
         assertEquals("가", Hangul.feed(cur, 'ㅏ'))
         assertEquals("가", Hangul.compose(cur))
     }
+
+    /* ------------------------------------------------ Korean 3-set (세벌식 390) */
+
+    @Test
+    fun sebeol390KeyMap() {
+        assertEquals(listOf('ㅅ', 'ㄹ', 'ㅕ', 'ㅐ', 'ㅓ', 'ㄹ', 'ㄷ', 'ㅁ', 'ㅊ', 'ㅍ'),
+            "qwertyuiop".map { Sebeol.BASE[it]!! })
+        assertEquals(listOf('ㅇ', 'ㄴ', 'ㅣ', 'ㅏ', 'ㅡ', 'ㄴ', 'ㅇ', 'ㄱ', 'ㅈ'),
+            "asdfghjkl".map { Sebeol.BASE[it]!! })
+        assertEquals(listOf('ㅁ', 'ㄱ', 'ㅔ', 'ㅗ', 'ㅜ', 'ㅅ', 'ㅎ'),
+            "zxcvbnm".map { Sebeol.BASE[it]!! })
+        // the number row carries jamo in 3-set
+        assertEquals('ㅎ', Sebeol.DIGIT['1']!!)
+        assertEquals('ㅆ', Sebeol.DIGIT['2']!!)
+        assertEquals('ㅜ', Sebeol.DIGIT['9']!!)
+        // 윗글쇠 layer
+        assertEquals('ㅍ', Sebeol.SHIFT['q']!!)
+        assertEquals('ㄺ', Sebeol.SHIFT['d']!!)
+        assertEquals('ㅄ', Sebeol.SHIFT['x']!!)
+    }
+
+    @Test
+    fun sebeolTypesGage() {
+        // 가 = k f ; 각 = k f x  (x is the final ㄱ of the 3-set bottom row)
+        val cur = mutableListOf<Char>()
+        assertEquals("", Hangul.feed(cur, Sebeol.BASE['k']!!))
+        assertEquals("", Hangul.feed(cur, Sebeol.BASE['f']!!))
+        assertEquals("가", Hangul.compose(cur))
+        assertEquals("", Hangul.feed(cur, Sebeol.BASE['x']!!))
+        assertEquals("각", Hangul.compose(cur))
+    }
+
+    /* -------------------------------------------------------- 천지인 (Chunjiin) */
+
+    @Test
+    fun cheonjiinVowels() {
+        assertEquals('ㅣ', Cheonjiin.vowel("ㅣ").second)
+        assertEquals('ㅡ', Cheonjiin.vowel("ㅡ").second)
+        assertEquals('ㅏ', Cheonjiin.vowel("ㅣㆍ").second)
+        assertEquals('ㅓ', Cheonjiin.vowel("ㆍㅣ").second)
+        assertEquals('ㅑ', Cheonjiin.vowel("ㅣㅣ").second)
+        assertEquals('ㅕ', Cheonjiin.vowel("ㆍㆍ").second)
+        assertEquals('ㅗ', Cheonjiin.vowel("ㆍㅡ").second)
+        assertEquals('ㅜ', Cheonjiin.vowel("ㅡㆍ").second)
+        assertEquals('ㅛ', Cheonjiin.vowel("ㆍㆍㅡ").second)
+        assertEquals('ㅠ', Cheonjiin.vowel("ㅡㅡ").second)
+        assertEquals('ㅐ', Cheonjiin.vowel("ㅣㆍㅣ").second)
+        assertEquals('ㅔ', Cheonjiin.vowel("ㆍㅣㅣ").second)
+        assertEquals('ㅘ', Cheonjiin.vowel("ㆍㅡㅣㆍ").second)
+        assertEquals('ㅚ', Cheonjiin.vowel("ㆍㅡㅣ").second)
+        assertEquals('ㅢ', Cheonjiin.vowel("ㅡㅣ").second)
+        // longest prefix wins, the rest is reported back as a fresh sequence
+        val (pref, v) = Cheonjiin.vowel("ㅣㆍㆍ")
+        assertEquals("ㅣㆍ", pref)
+        assertEquals('ㅏ', v)
+        assertEquals(null, Cheonjiin.vowel("").second)
+    }
+
+    @Test
+    fun cheonjiinConsonantCycles() {
+        assertEquals("ㄱㅋㄲ", Cheonjiin.CON['ㄱ'])
+        assertEquals("ㄴㄹ", Cheonjiin.CON['ㄴ'])
+        assertEquals("ㄷㅌ", Cheonjiin.CON['ㄷ'])
+        assertEquals("ㅂㅍ", Cheonjiin.CON['ㅂ'])
+        assertEquals("ㅅㅎ", Cheonjiin.CON['ㅅ'])
+        assertEquals("ㅈㅊ", Cheonjiin.CON['ㅈ'])
+        assertEquals("ㅇㅁ", Cheonjiin.CON['ㅇ'])
+    }
+
+    @Test
+    fun cheonjiinBuildsGageul() {
+        // 가 = ㄱ then ㅣㆍ ; 글 = ㄱ ㅡ ㄹ (ㄴ twice)
+        val cur = mutableListOf<Char>()
+        assertEquals("", Hangul.feed(cur, Cheonjiin.CON['ㄱ']!![0]))
+        assertEquals("", Hangul.feed(cur, Cheonjiin.vowel("ㅣㆍ").second!!))
+        assertEquals("가", Hangul.compose(cur))
+    }
 }

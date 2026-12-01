@@ -180,8 +180,14 @@ class MainActivity : Activity() {
 বাংলা (অভ্র): ইংরেজি অক্ষরে লিখুন, বাংলা হবে।
    যেমন  ami → আমি,  bangla → বাংলা
 
-한국어: QWERTY কিবোর্ডেই কোরিয়ান টাইপ —
-   প্রতিটি কী-তে উপরে ইংরেজি, নিচে কোরিয়ান 글자।
+한국어: সেটিংসে ৩টি কোরিয়ান লেআউট আছে —
+   • 두벌식 — QWERTY কী-তে উপরে ইংরেজি, নিচে কোরিয়ান 글자 (সবচেয়ে প্রচলিত)
+   • 세벌식 390 — প্রতিটি 자모-র আলাদা কী (좌 = 첫소리, 우 = 가운뎃소리, নিচ = 끝소리);
+     ⇧ চাপলে 윗글쇠 স্তর — 받침 ㄳ ㄶ ㄺ ㄻ ㄼ ㅄ ㅀ ㄲ, 모음 ㅒ ইত্যাদি
+   • 천지인 — ৩ কলাম: উপরে ㅣ ㆍ ㅡ, নিচে ব্যঞ্জনবর্ণ।
+     একই কী বারবার চাপলে: ㄱ→ㅋ→ㄲ, ㄴ→ㄹ, ㄷ→ㅌ, ㅂ→ㅍ, ㅅ→ㅎ, ㅈ→ㅊ, ㅇ→ㅁ
+     모음: ㅏ = ㅣㆍ  ㅓ = ㆍㅣ  ㅗ = ㆍㅡ  ㅜ = ㅡㆍ  ㅑ = ㅣㅣ  ㅕ = ㆍㆍ  ㅛ = ㆍㆍㅡ  ㅠ = ㅡㅡ
+     예: 가 = ㄱ তারপর ㅣㆍ   |   고 = ㄱ তারপর ㆍㅡ   |   한 = ㅎ ㅏ ㄴ
 
 🔢 ১২৩ / 123 — শুধু নাম্বারের জন্য আলাদা কিবোর্ড।
 
@@ -228,6 +234,17 @@ class MainActivity : Activity() {
             override fun onNothingSelected(p: AdapterView<*>?) {}
         }
         col.addView(sp)
+
+        label("🇰🇷 কোরিয়ান কিবোর্ডের ধরন")
+        val ksp = Spinner(this)
+        ksp.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
+            listOf("두벌식 (ডুবলসিক) — স্ট্যান্ডার্ড", "세벌식 390 (থ্রি-সেট)", "천지인 (চনজি-ইন) — ৩ কলাম"))
+        ksp.setSelection(prefs.koLayout.coerceIn(0, 2))
+        ksp.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) { prefs.koLayout = pos }
+            override fun onNothingSelected(p: AdapterView<*>?) {}
+        }
+        col.addView(ksp)
 
         label("🔠 বাটনের আকার (ছোট → বড়)")
         val presets = LinearLayout(this)

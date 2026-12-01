@@ -62,6 +62,7 @@ object Hangul {
         var vch = cur[1]
         if (idx < cur.size && isV(cur[idx])) { vch = VC["${cur[1]}${cur[idx]}"]!!; idx++ }
         val v = VOW.indexOf(vch)
+        if (l < 0 || v < 0) return cur.joinToString("")   // tail-only jamo with no vowel yet
         val tails = cur.subList(idx, cur.size)
         val t = when (tails.size) {
             0 -> 0
@@ -95,5 +96,65 @@ object Hangul {
         }
         if (canTail) { cur.add(j); return "" }
         val out = compose(cur); cur.clear(); cur.add(j); return out
+    }
+}
+
+/**
+ * Korean 3-set (세벌식 390). Values come from the libhangul `hangul_keyboard_table_390`
+ * table, so the key positions match the real 1990 공병우 layout.
+ */
+object Sebeol {
+    val ROWS = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
+    val DIGITS = "1234567890"
+
+    /** Unshifted layer — left hand writes 첫소리, right hand 가운뎃소리, bottom row 끝소리. */
+    val BASE = mapOf(
+        'q' to 'ㅅ', 'w' to 'ㄹ', 'e' to 'ㅕ', 'r' to 'ㅐ', 't' to 'ㅓ',
+        'y' to 'ㄹ', 'u' to 'ㄷ', 'i' to 'ㅁ', 'o' to 'ㅊ', 'p' to 'ㅍ',
+        'a' to 'ㅇ', 's' to 'ㄴ', 'd' to 'ㅣ', 'f' to 'ㅏ', 'g' to 'ㅡ',
+        'h' to 'ㄴ', 'j' to 'ㅇ', 'k' to 'ㄱ', 'l' to 'ㅈ',
+        'z' to 'ㅁ', 'x' to 'ㄱ', 'c' to 'ㅔ', 'v' to 'ㅗ', 'b' to 'ㅜ',
+        'n' to 'ㅅ', 'm' to 'ㅎ')
+
+    /** Shift (윗글쇠) layer — only the keys that carry a jamo. */
+    val SHIFT = mapOf(
+        'q' to 'ㅍ', 'w' to 'ㅌ', 'e' to 'ㅋ', 'r' to 'ㅒ',
+        'a' to 'ㄷ', 's' to 'ㄶ', 'd' to 'ㄺ', 'f' to 'ㄲ',
+        'z' to 'ㅊ', 'x' to 'ㅄ', 'c' to 'ㄻ', 'v' to 'ㅀ')
+
+    /** The number row carries jamo too in 3-set. */
+    val DIGIT = mapOf(
+        '1' to 'ㅎ', '2' to 'ㅆ', '3' to 'ㅂ', '4' to 'ㅛ', '5' to 'ㅠ',
+        '6' to 'ㅑ', '7' to 'ㅖ', '8' to 'ㅢ', '9' to 'ㅜ', '0' to 'ㅋ')
+}
+
+/** Korean 천지인 — three columns: ㅣ ㆍ ㅡ on top, consonants underneath. */
+object Cheonjiin {
+    /** Pressing the same consonant key again walks this cycle. */
+    val CON = mapOf(
+        'ㄱ' to "ㄱㅋㄲ", 'ㄴ' to "ㄴㄹ", 'ㄷ' to "ㄷㅌ", 'ㅂ' to "ㅂㅍ",
+        'ㅅ' to "ㅅㅎ", 'ㅈ' to "ㅈㅊ", 'ㅇ' to "ㅇㅁ")
+
+    val CON_ROWS = listOf(
+        listOf('ㄱ', 'ㄴ', 'ㄷ'), listOf('ㅂ', 'ㅅ', 'ㅈ'), listOf('ㅇ'))
+
+    val VOWEL_KEYS = listOf('ㅣ', 'ㆍ', 'ㅡ')
+
+    /** Which ㅣ / ㆍ / ㅡ presses make which vowel. */
+    val VOW = mapOf(
+        "ㅣ" to 'ㅣ', "ㆍ" to 'ㆍ', "ㅡ" to 'ㅡ',
+        "ㅣㆍ" to 'ㅏ', "ㆍㅣ" to 'ㅓ', "ㅣㅣ" to 'ㅑ', "ㆍㆍ" to 'ㅕ',
+        "ㆍㅡ" to 'ㅗ', "ㅡㆍ" to 'ㅜ', "ㆍㆍㅡ" to 'ㅛ', "ㅡㅡ" to 'ㅠ',
+        "ㅣㆍㅣ" to 'ㅐ', "ㆍㅣㅣ" to 'ㅔ', "ㅣㅣㅣ" to 'ㅒ', "ㆍㆍㅣ" to 'ㅖ',
+        "ㆍㅡㅣ" to 'ㅚ', "ㆍㅡㅣㆍ" to 'ㅘ', "ㆍㅡㅣㆍㅣ" to 'ㅙ',
+        "ㅡㆍㆍㅣ" to 'ㅝ', "ㅡㆍㆍㅣㅣ" to 'ㅞ', "ㅡㆍㅣ" to 'ㅟ', "ㅡㅣ" to 'ㅢ')
+
+    /** Longest prefix of [seq] that is a real vowel, together with that vowel. */
+    fun vowel(seq: String): Pair<String, Char?> {
+        for (n in seq.length downTo 1) {
+            val p = seq.substring(0, n)
+            VOW[p]?.let { return p to it }
+        }
+        return "" to null
     }
 }

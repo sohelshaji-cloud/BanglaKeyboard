@@ -340,6 +340,22 @@ class KeyboardService : InputMethodService() {
         return tv
     }
 
+    /* ---------------------------------------------------- Korean layout state */
+    private var koShift = false                 // 세벌식 윗글쇠 layer
+    private val cjSeq = StringBuilder()         // 천지인: the ㅣ ㆍ ㅡ presses so far
+    private var cjFed: Char? = null             // 천지인: vowel sitting in the composing syllable
+    private var cjCon: Char = ' '               // 천지인: consonant key being cycled
+    private var cjIdx = 0                       // 천지인: cycle position
+    private var cjFedCon: Char? = null          // 천지인: consonant sitting in the composing syllable
+
+    private fun cjReset() {
+        cjSeq.setLength(0)
+        cjFed = null
+        cjCon = ' '
+        cjIdx = 0
+        cjFedCon = null
+    }
+
     private fun build() {
         if (!::keysBox.isInitialized) return
         keysBox.removeAllViews()
@@ -375,8 +391,17 @@ class KeyboardService : InputMethodService() {
         keysBox.addView(bottomRow())
     }
 
-    /** Korean — the QWERTY keyboard; each key shows the Latin letter and the jamo it types. */
+    /** Korean — whichever layout was picked in Settings. */
     private fun buildKorean() {
+        when (prefs.koLayout) {
+            1 -> buildKoSebeol()
+            2 -> buildKoCheonjiin()
+            else -> buildKoDubeol()
+        }
+    }
+
+    /** 두벌식 — the QWERTY keyboard; each key shows the Latin letter and the jamo it types. */
+    private fun buildKoDubeol() {
         listOf("qwertyuiop", "asdfghjkl", "zxcvbnm").forEachIndexed { i, s ->
             val r = row()
             if (i == 2) r.addView(key("⇧", 1.6f, if (shift) th.accent else th.fn) { shift = !shift; build() })
@@ -389,6 +414,58 @@ class KeyboardService : InputMethodService() {
             keysBox.addView(r)
         }
         keysBox.addView(bottomRow())
+    }
+
+    /** 세벌식 390 — every jamo has its own key; ⇧ switches to the 윗글쇠 (final-consonant) layer. */
+    private fun buildKoSebeol() {
+        val r0 = row()
+        Sebeol.DIGITS.forEach { d ->
+            r0.addView(key("$d\n${Sebeol.DIGIT[d]}", 1f, th.key) { koKey(Sebeol.DIGIT[d]!!) })
+        }
+        keysBox.addView(r0)
+        Sebeol.ROWS.forEachIndexed { i, s ->
+            val r = row()
+            if (i == 2) r.addView(key("⇧", 1.5f, if (koShift) th.accent else th.fn) {
+                koShift = !koShift; build()
+            })
+            s.forEach { c ->
+                val base = Sebeol.BASE[c]!!
+                val j = if (koShift) (Sebeol.SHIFT[c] ?: base) else base
+                r.addView(key("$c\n$j") { koKey(j) })
+            }
+            if (i == 2) r.addView(backspaceKey(1.6f))
+            keysBox.addView(r)
+        }
+        keysBox.addView(bottomRow())
+    }
+
+    /** 천지인 — three columns: ㅣ ㆍ ㅡ on top, then the consonant keys. */
+    private fun buildKoCheonjiin() {
+        val r0 = row()
+        Cheonjiin.VOWEL_KEYS.forEach { v ->
+            r0.addView(key("$v", 1f, th.accent, prefs.keyHeight + 8) { koCjVowel(v) })
+        }
+        keysBox.addView(r0)
+        Cheonjiin.CON_ROWS.forEach { cs ->
+            val r = row()
+            if (cs.size == 1) r.addView(spacer(1f))
+            cs.forEach { c ->
+                val cyc = Cheonjiin.CON[c]!!
+                r.addView(key("$c\n${cyc.substring(1)}", 1f, th.key, prefs.keyHeight + 4) { koCjCon(c) })
+            }
+            if (cs.size == 1) r.addView(spacer(1f))
+            keysBox.addView(r)
+        }
+        keysBox.addView(bottomRow())
+    }
+
+    /** An invisible key-width gap (keeps the 천지인 ㅇ row centred). */
+    private fun spacer(w: Float): View {
+        val v = View(this)
+        val lp = LinearLayout.LayoutParams(0, dp(prefs.keyHeight), w)
+        lp.setMargins(dp(3), dp(4), dp(3), dp(4))
+        v.layoutParams = lp
+        return v
     }
 
     private fun buildNum() {
@@ -566,7 +643,51 @@ class KeyboardService : InputMethodService() {
         currentInputConnection?.setComposingText(Hangul.compose(ko), 1)
     }
 
+    /** 천지인 vowel key (ㅣ / ㆍ / ㅡ) — the presses build up into a single vowel. */
+    private fun koCjVowel(k: Char) {
+        cjCon = ' '
+        cjFedCon = null
+        cjSeq.append(k)
+        val (pref, v) = Cheonjiin.vowel(cjSeq.toString())
+        if (v == null) {                       // not a vowel yet — ignore the press
+            cjSeq.deleteCharAt(cjSeq.length - 1)
+            return
+        }
+        if (cjFed != null && ko.isNotEmpty() && ko.last() == cjFed) {
+            ko[ko.size - 1] = v                // grow the vowel already in place
+        } else {
+            val out = Hangul.feed(ko, v)
+            if (out.isNotEmpty()) { currentInputConnection?.commitText(out, 1); typed.append(out) }
+        }
+        cjFed = v
+        if (pref.length < cjSeq.length) {      // the leftover starts a fresh vowel
+            val rest = cjSeq.substring(pref.length)
+            cjSeq.setLength(0)
+            cjSeq.append(rest)
+            cjFed = null
+        }
+        currentInputConnection?.setComposingText(Hangul.compose(ko), 1)
+    }
+
+    /** 천지인 consonant key — pressing it again walks the cycle (ㄱ → ㅋ → ㄲ). */
+    private fun koCjCon(base: Char) {
+        cjSeq.setLength(0)
+        cjFed = null
+        val cyc = Cheonjiin.CON[base]!!
+        if (cjCon == base) cjIdx = (cjIdx + 1) % cyc.length else { cjCon = base; cjIdx = 0 }
+        val j = cyc[cjIdx]
+        if (cjIdx > 0 && cjFedCon != null && ko.isNotEmpty() && ko.last() == cjFedCon) {
+            ko[ko.size - 1] = j                // swap for the next letter of the cycle
+        } else {
+            val out = Hangul.feed(ko, j)
+            if (out.isNotEmpty()) { currentInputConnection?.commitText(out, 1); typed.append(out) }
+        }
+        cjFedCon = j
+        currentInputConnection?.setComposingText(Hangul.compose(ko), 1)
+    }
+
     private fun flush() {
+        cjReset()
         if (avro.isNotEmpty()) {
             val t = Avro.convert(avro.toString())
             avro.setLength(0)
@@ -615,6 +736,7 @@ class KeyboardService : InputMethodService() {
     }
 
     private fun back() {
+        cjReset()
         if (avro.isNotEmpty()) {
             avro.deleteCharAt(avro.length - 1)
             currentInputConnection?.setComposingText(Avro.convert(avro.toString()), 1)
