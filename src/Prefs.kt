@@ -11,7 +11,7 @@ class Prefs(ctx: Context) {
         set(v) { sp.edit().putInt("theme", v).apply() }
 
     var keyHeight: Int
-        get() = sp.getInt("keyH", 50)
+        get() = sp.getInt("keyH", 56)
         set(v) { sp.edit().putInt("keyH", v).apply() }
 
     var sound: Boolean
@@ -25,6 +25,16 @@ class Prefs(ctx: Context) {
     var autoSpace: Boolean
         get() = sp.getBoolean("aspace", true)
         set(v) { sp.edit().putBoolean("aspace", v).apply() }
+
+    /** English: capitalise the first letter of a sentence. */
+    var autoCap: Boolean
+        get() = sp.getBoolean("autocap", true)
+        set(v) { sp.edit().putBoolean("autocap", v).apply() }
+
+    /** Space twice quickly -> ". " (or "। " in Bangla). */
+    var doubleSpace: Boolean
+        get() = sp.getBoolean("dspace", true)
+        set(v) { sp.edit().putBoolean("dspace", v).apply() }
 
     /** Show Bengali numerals (১২৩) under the digit row in the Bangla keyboard. */
     var banglaDigits: Boolean

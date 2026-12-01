@@ -5,7 +5,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.inputmethodservice.InputMethodService
 import android.os.Bundle
 import android.os.Handler
@@ -16,11 +18,11 @@ import android.speech.SpeechRecognizer
 import android.text.InputType
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
 import android.view.SoundEffectConstants
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -72,21 +74,36 @@ class KeyboardService : InputMethodService() {
         const val M_NUM = 3
         const val M_SYM = 4
 
+        const val P_NONE = 0
+        const val P_PIN = 1
+        const val P_EMOJI = 2
+
         val HINT = mapOf('q' to "ক", 'w' to "ও", 'e' to "এ", 'r' to "র", 't' to "ত", 'y' to "য়", 'u' to "উ",
             'i' to "ই", 'o' to "অ", 'p' to "প", 'a' to "আ", 's' to "স", 'd' to "দ", 'f' to "ফ", 'g' to "গ",
             'h' to "হ", 'j' to "জ", 'k' to "ক", 'l' to "ল", 'z' to "য", 'x' to "ক্স", 'c' to "চ", 'v' to "ভ",
             'b' to "ব", 'n' to "ন", 'm' to "ম")
 
-        /** 두벌식 (Dubeolsik) jamo rows — a real Korean layout, not the QWERTY grid. */
-        val KO_ROWS = listOf("ㅂㅈㄷㄱㅅㅛㅕㅑㅐㅔ", "ㅁㄴㅇㄹㅎㅗㅓㅏㅣ", "ㅋㅌㅊㅍㅠㅜㅡ")
-        val KO_SHIFT = mapOf('ㅂ' to 'ㅃ', 'ㅈ' to 'ㅉ', 'ㄷ' to 'ㄸ', 'ㄱ' to 'ㄲ', 'ㅅ' to 'ㅆ',
-            'ㅐ' to 'ㅒ', 'ㅔ' to 'ㅖ')
+        /** 두벌식 — the standard Korean keyboard on QWERTY key positions. */
+        val KO = mapOf('q' to 'ㅂ', 'w' to 'ㅈ', 'e' to 'ㄷ', 'r' to 'ㄱ', 't' to 'ㅅ', 'y' to 'ㅛ', 'u' to 'ㅕ',
+            'i' to 'ㅑ', 'o' to 'ㅐ', 'p' to 'ㅔ', 'a' to 'ㅁ', 's' to 'ㄴ', 'd' to 'ㅇ', 'f' to 'ㄹ', 'g' to 'ㅎ',
+            'h' to 'ㅗ', 'j' to 'ㅓ', 'k' to 'ㅏ', 'l' to 'ㅣ', 'z' to 'ㅋ', 'x' to 'ㅌ', 'c' to 'ㅊ', 'v' to 'ㅍ',
+            'b' to 'ㅠ', 'n' to 'ㅜ', 'm' to 'ㅡ')
+        val KOS = mapOf('q' to 'ㅃ', 'w' to 'ㅉ', 'e' to 'ㄸ', 'r' to 'ㄲ', 't' to 'ㅆ', 'o' to 'ㅒ', 'p' to 'ㅖ')
 
         val SYM_ROWS = listOf(
             "!@#$%^&*()",
             "-_=+[]{}\\|",
             ";:'\",./?~`",
             "৳₹€£°§©®™")
+
+        val NUMSYM = mapOf('1' to "!", '2' to "@", '3' to "#", '4' to "$", '5' to "%",
+            '6' to "^", '7' to "&", '8' to "*", '9' to "(", '0' to ")")
+
+        val EMOJI = ("😀 😃 😄 😁 😆 😅 😂 🤣 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😗 😙 😚 😋 😛 😝 😜 🤪 🤨 🧐 🤓 😎 🥳 " +
+            "😏 😒 😞 😔 😟 😕 🙁 😣 😖 😫 😩 🥺 😢 😭 😤 😠 😡 🤬 🤯 😳 🥵 🥶 😱 😨 😰 😥 😓 🤗 🤔 🤭 🤫 🤥 " +
+            "😶 😐 😑 😬 🙄 😯 😦 😧 😮 😲 🥱 😴 🤤 😪 😵 🤐 🥴 🤢 🤮 🤧 😷 🤒 🤕 👍 👎 👌 ✌️ 🤞 🤟 🤘 🤙 👋 " +
+            "🙏 💪 👏 🙌 🤝 ❤️ 🧡 💛 💚 💙 💜 🖤 🤍 💔 💯 🔥 ⭐ ✨ 🎉 🎊 🎁 🎂 🍎 🍌 🍕 🍔 🍟 🍰 ☕ 🍵 ⚽ 🏏 " +
+            "🎵 🎶 📱 💻 📷 🚗 ✈️ 🌙 ☀️ 🌧️ 🌈 🌸 🌹 🌺 🍀 🐱 🐶 🐦").split(" ")
 
         val NAMES = arrayOf("বাংলা", "English", "한국어", "সংখ্যা", "প্রতীক")
         val LANGS = arrayOf("bn-BD", "en-US", "ko-KR", "en-US", "en-US")
@@ -102,8 +119,7 @@ class KeyboardService : InputMethodService() {
     private var mode = M_BN
     private var lastMode = M_BN
     private var shift = false
-    private var ctrl = false
-    private var panel = false
+    private var panel = P_NONE
 
     private val avro = StringBuilder()
     private val ko = mutableListOf<Char>()
@@ -127,6 +143,44 @@ class KeyboardService : InputMethodService() {
         th = Themes.get(prefs.theme)
     }
 
+    /* ------------------------------------------------------------------ look */
+
+    private fun blend(a: Int, b: Int, f: Float): Int {
+        fun ch(s: Int): Int {
+            val av = (a shr s) and 0xFF
+            val bv = (b shr s) and 0xFF
+            return (av + (bv - av) * f).toInt().coerceIn(0, 255)
+        }
+        return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+    }
+
+    private fun round(color: Int, radius: Int): GradientDrawable {
+        val g = GradientDrawable()
+        g.setColor(color)
+        g.cornerRadius = dp(radius).toFloat()
+        return g
+    }
+
+    /** Rounded key with a soft "pressed" state instead of the default old button look. */
+    private fun keyBg(color: Int): Drawable {
+        val normal = round(color, 12)
+        val pressed = round(blend(color, 0xFFFFFFFF.toInt(), 0.24f), 12)
+        return StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_pressed), pressed)
+            addState(intArrayOf(), normal)
+        }
+    }
+
+    private fun style(tv: TextView, size: Float, gravity: Int) {
+        tv.gravity = gravity
+        tv.setTextColor(th.text)
+        tv.textSize = size
+        tv.includeFontPadding = false
+        tv.isClickable = true
+        tv.isFocusable = false
+        tv.isSoundEffectsEnabled = false
+    }
+
     /* ------------------------------------------------------------------ view */
 
     override fun onCreateInputView(): View {
@@ -134,7 +188,7 @@ class KeyboardService : InputMethodService() {
         rootView = LinearLayout(this)
         rootView.orientation = LinearLayout.VERTICAL
         rootView.setBackgroundColor(th.bg)
-        rootView.setPadding(dp(4), dp(4), dp(4), dp(6))
+        rootView.setPadding(dp(5), dp(5), dp(5), dp(7))
 
         topBar = LinearLayout(this)
         topBar.orientation = LinearLayout.HORIZONTAL
@@ -153,15 +207,16 @@ class KeyboardService : InputMethodService() {
     private fun buildTop() {
         topBar.removeAllViews()
         status = TextView(this)
-        status.textSize = 13f
-        status.setTextColor(th.text)
-        status.setPadding(dp(10), dp(2), dp(6), dp(4))
+        style(status, 14f, Gravity.CENTER_VERTICAL or Gravity.START)
+        status.isClickable = false
+        status.setPadding(dp(12), 0, dp(8), 0)
         status.isSingleLine = true
         status.text = NAMES[mode]
-        topBar.addView(status, LinearLayout.LayoutParams(0, -2, 1f))
-        topBar.addView(key("📌", 1f, th.fn, 40) { panel = !panel; build() })
-        topBar.addView(key("⚙", 1f, th.fn, 40) { openSettings() })
-        topBar.addView(key("🎤", 1f, if (micOn) MIC_ON else th.accent, 40) { toggleMic() })
+        topBar.addView(status, LinearLayout.LayoutParams(0, dp(46), 1f))
+        topBar.addView(key("📌", 1f, th.fn, 46, 19f) { panel = if (panel == P_PIN) P_NONE else P_PIN; build() })
+        topBar.addView(key("😊", 1f, th.fn, 46, 19f) { panel = if (panel == P_EMOJI) P_NONE else P_EMOJI; build() })
+        topBar.addView(key("⚙", 1f, th.fn, 46, 19f) { openSettings() })
+        topBar.addView(key("🎤", 1f, if (micOn) MIC_ON else th.accent, 46, 19f) { toggleMic() })
     }
 
     private fun applyTheme() {
@@ -177,30 +232,35 @@ class KeyboardService : InputMethodService() {
         return r
     }
 
-    private fun key(label: String, w: Float = 1f, bg: Int = th.key, h: Int = 0,
+    private fun key(label: String, w: Float = 1f, bg: Int = th.key, h: Int = 0, ts: Float = 0f,
                     hold: (() -> Unit)? = null, tap: () -> Unit): View {
-        val b = Button(this)
-        b.text = label
-        b.isAllCaps = false
-        b.setTextColor(th.text)
-        b.textSize = 15f
-        b.setPadding(0, 0, 0, 0)
-        b.minHeight = 0
-        b.minimumHeight = 0
-        b.stateListAnimator = null
-        b.isSoundEffectsEnabled = false
-        val g = GradientDrawable()
-        g.setColor(bg)
-        g.cornerRadius = dp(9).toFloat()
-        b.background = g
+        val tv = TextView(this)
+        tv.text = label
+        tv.setPadding(0, 0, 0, 0)
         val hh = if (h == 0) prefs.keyHeight else h
+        style(tv, if (ts > 0f) ts else (hh * 0.30f).coerceIn(12f, 27f), Gravity.CENTER)
+        tv.background = keyBg(bg)
         val lp = LinearLayout.LayoutParams(0, dp(hh), w)
-        lp.setMargins(dp(2), dp(3), dp(2), dp(3))
-        b.layoutParams = lp
-        b.setOnClickListener { tap(); feedback(b) }
+        lp.setMargins(dp(3), dp(4), dp(3), dp(4))
+        tv.layoutParams = lp
+        tv.setOnClickListener { tap(); feedback(tv) }
         val hd = hold
-        if (hd != null) b.setOnLongClickListener { hd(); feedback(b); true }
-        return b
+        if (hd != null) tv.setOnLongClickListener { hd(); feedback(tv); true }
+        return tv
+    }
+
+    /** Full-width row (used in the pin / emoji panels). */
+    private fun wide(label: String, bg: Int, h: Int, ts: Float, tap: () -> Unit): View {
+        val tv = TextView(this)
+        tv.text = label
+        tv.setPadding(dp(16), 0, dp(16), 0)
+        style(tv, ts, Gravity.CENTER_VERTICAL or Gravity.START)
+        tv.background = keyBg(bg)
+        val lp = LinearLayout.LayoutParams(-1, dp(h))
+        lp.setMargins(dp(6), dp(3), dp(6), dp(3))
+        tv.layoutParams = lp
+        tv.setOnClickListener { tap(); feedback(tv) }
+        return tv
     }
 
     private fun feedback(v: View) {
@@ -211,7 +271,10 @@ class KeyboardService : InputMethodService() {
     private fun build() {
         if (!::keysBox.isInitialized) return
         keysBox.removeAllViews()
-        if (panel) { buildPanel(); return }
+        when (panel) {
+            P_PIN -> { buildPanel(); return }
+            P_EMOJI -> { buildEmoji(); return }
+        }
         when (mode) {
             M_BN, M_EN -> buildLetters()
             M_KO -> buildKorean()
@@ -224,7 +287,7 @@ class KeyboardService : InputMethodService() {
         val r0 = row()
         "1234567890".forEach { d ->
             val lb = if (mode == M_BN && prefs.banglaDigits) "$d\n${BN_DIGITS[d - '0']}" else "$d"
-            r0.addView(key(lb) {
+            r0.addView(key(lb, hold = { flush(); commit(NUMSYM[d]!!) }) {
                 if (mode == M_BN) avroKey(d) else { flush(); commit(d.toString()) }
             })
         }
@@ -232,35 +295,37 @@ class KeyboardService : InputMethodService() {
 
         listOf("qwertyuiop", "asdfghjkl", "zxcvbnm").forEachIndexed { i, s ->
             val r = row()
-            if (i == 2) r.addView(key("⇧", 1.5f, if (shift) th.accent else th.fn) { shift = !shift; build() })
-            s.forEach { c -> r.addView(key(label(c)) { onLetter(c) }) }
-            if (i == 2) r.addView(key("⌫", 1.5f, th.fn, hold = { clearAll() }) { back() })
+            if (i == 2) r.addView(key("⇧", 1.6f, if (shift) th.accent else th.fn) { shift = !shift; build() })
+            s.forEach { c -> r.addView(key(label(c), hold = { holdLetter(c) }) { onLetter(c) }) }
+            if (i == 2) r.addView(key("⌫", 1.6f, th.fn, hold = { clearAll() }) { back() })
             keysBox.addView(r)
         }
         keysBox.addView(bottomRow())
     }
 
+    /** Korean — the QWERTY keyboard; each key shows the Latin letter and the jamo it types. */
     private fun buildKorean() {
-        KO_ROWS.forEachIndexed { i, s ->
+        listOf("qwertyuiop", "asdfghjkl", "zxcvbnm").forEachIndexed { i, s ->
             val r = row()
-            if (i == 2) r.addView(key("⇧", 1.5f, if (shift) th.accent else th.fn) { shift = !shift; build() })
-            s.forEach { j ->
-                val out = if (shift) (KO_SHIFT[j] ?: j) else j
-                r.addView(key(out.toString()) { koKey(out) })
+            if (i == 2) r.addView(key("⇧", 1.6f, if (shift) th.accent else th.fn) { shift = !shift; build() })
+            s.forEach { c ->
+                val j = KO[c]!!
+                val out = if (shift) (KOS[c] ?: j) else j
+                r.addView(key("$c\n$out") { koKey(out) })
             }
-            if (i == 2) r.addView(key("⌫", 1.5f, th.fn, hold = { clearAll() }) { back() })
+            if (i == 2) r.addView(key("⌫", 1.6f, th.fn, hold = { clearAll() }) { back() })
             keysBox.addView(r)
         }
         keysBox.addView(bottomRow())
     }
 
     private fun buildNum() {
-        listOf("123", "456", "789", "-0.").forEach { s ->
+        listOf("123-", "456+", "789*", ".0/").forEach { s ->
             val r = row()
             s.forEach { c ->
                 val bn = prefs.numBangla && c.isDigit()
                 val lb = if (bn) "$c\n${BN_DIGITS[c - '0']}" else c.toString()
-                r.addView(key(lb, 1f, th.key, 52) {
+                r.addView(key(lb, 1f, th.key, (prefs.keyHeight + 6)) {
                     flush()
                     commit(if (bn) BN_DIGITS[c - '0'].toString() else c.toString())
                 })
@@ -268,12 +333,14 @@ class KeyboardService : InputMethodService() {
             keysBox.addView(r)
         }
         val b = row()
-        b.addView(key("🌐", 1.2f, th.fn) { switchLang() })
-        b.addView(key("অABC", 1.6f, th.fn) { mode = lastMode; build() })
-        b.addView(key("০/1", 1.4f, th.fn) { prefs.numBangla = !prefs.numBangla; build() })
-        b.addView(key("space", 3f) { punct(" ") })
-        b.addView(key("⌫", 1.4f, th.fn, hold = { clearAll() }) { back() })
-        b.addView(key("↵", 1.4f, th.fn) { enter() })
+        b.addView(key("🌐", 1.1f, th.fn) { switchLang() })
+        b.addView(key("অABC", 1.4f, th.fn) { mode = lastMode; build() })
+        b.addView(key("০/1", 1.1f, th.fn) { prefs.numBangla = !prefs.numBangla; build() })
+        b.addView(key("◀", 0.9f, th.fn) { moveCursor(true) })
+        b.addView(key("space", 2.4f) { space() })
+        b.addView(key("▶", 0.9f, th.fn) { moveCursor(false) })
+        b.addView(key("⌫", 1.3f, th.fn, hold = { clearAll() }) { back() })
+        b.addView(key("↵", 1.3f, th.fn) { enter() })
         keysBox.addView(b)
     }
 
@@ -284,25 +351,25 @@ class KeyboardService : InputMethodService() {
             keysBox.addView(r)
         }
         val b = row()
-        b.addView(key("🌐", 1.2f, th.fn) { switchLang() })
-        b.addView(key("অABC", 1.6f, th.fn) { mode = lastMode; build() })
-        b.addView(key("১২৩", 1.4f, th.fn) { mode = M_NUM; build() })
-        b.addView(key("space", 3f) { punct(" ") })
-        b.addView(key("⌫", 1.4f, th.fn, hold = { clearAll() }) { back() })
-        b.addView(key("↵", 1.4f, th.fn) { enter() })
+        b.addView(key("🌐", 1.1f, th.fn) { switchLang() })
+        b.addView(key("অABC", 1.4f, th.fn) { mode = lastMode; build() })
+        b.addView(key("◀", 0.9f, th.fn) { moveCursor(true) })
+        b.addView(key("space", 2.8f) { space() })
+        b.addView(key("▶", 0.9f, th.fn) { moveCursor(false) })
+        b.addView(key("⌫", 1.3f, th.fn, hold = { clearAll() }) { back() })
+        b.addView(key("↵", 1.3f, th.fn) { enter() })
         keysBox.addView(b)
     }
 
     private fun bottomRow(): LinearLayout {
         val b = row()
-        b.addView(key("🌐", 1.2f, th.fn) { switchLang() })
-        b.addView(key(if (mode == M_BN) "১২৩" else "123", 1.4f, th.fn) { mode = M_NUM; build() })
-        b.addView(key(if (ctrl) "Ctrl•" else "Ctrl", 1.3f, if (ctrl) th.accent else th.fn) {
-            ctrl = !ctrl; build()
-        })
-        b.addView(key(spaceLabel(), 4f) { punct(" ") })
-        b.addView(key(if (mode == M_BN) "।" else ".", 1f) { punct(if (mode == M_BN) "।" else ".") })
-        b.addView(key("↵", 1.3f, th.fn) { enter() })
+        b.addView(key("🌐", 1.1f, th.fn) { switchLang() })
+        b.addView(key(if (mode == M_BN) "১২৩" else "123", 1.3f, th.fn) { mode = M_NUM; build() })
+        b.addView(key("◀", 0.9f, th.fn) { moveCursor(true) })
+        b.addView(key(spaceLabel(), 3.4f) { space() })
+        b.addView(key("▶", 0.9f, th.fn) { moveCursor(false) })
+        b.addView(key(if (mode == M_BN) "।" else ".", 0.9f) { punct(if (mode == M_BN) "।" else ".") })
+        b.addView(key("↵", 1.2f, th.fn) { enter() })
         return b
     }
 
@@ -318,9 +385,9 @@ class KeyboardService : InputMethodService() {
         col.orientation = LinearLayout.VERTICAL
         val title = TextView(this)
         title.text = "📌 পিন করা লেখা — ট্যাপ করে বসান"
-        title.setTextColor(th.text)
-        title.textSize = 14f
-        title.setPadding(dp(10), dp(8), dp(10), dp(6))
+        title.setTextColor(th.sub)
+        title.textSize = 13f
+        title.setPadding(dp(14), dp(10), dp(14), dp(8))
         col.addView(title)
 
         val pinned = db.pinned()
@@ -329,42 +396,44 @@ class KeyboardService : InputMethodService() {
             e.text = "কোনো পিন করা লেখা নেই।\nঅ্যাপের তালিকা থেকে লেখা চেপে \"পিন করুন\" বেছে নিন।"
             e.setTextColor(th.sub)
             e.textSize = 13f
-            e.setPadding(dp(10), dp(6), dp(10), dp(6))
+            e.setPadding(dp(14), dp(6), dp(14), dp(6))
             col.addView(e)
         } else {
             pinned.forEach { r ->
-                val b = Button(this)
-                b.text = r.txt.take(90)
-                b.isAllCaps = false
-                b.setTextColor(th.text)
-                b.textSize = 14f
-                val g = GradientDrawable()
-                g.setColor(th.key)
-                g.cornerRadius = dp(9).toFloat()
-                b.background = g
-                b.setOnClickListener { panel = false; commit(r.txt + " "); build() }
-                val lp = LinearLayout.LayoutParams(-1, dp(44))
-                lp.setMargins(dp(4), dp(2), dp(4), dp(2))
-                col.addView(b, lp)
+                col.addView(wide(r.txt.take(90), th.key, 48, 14f) {
+                    panel = P_NONE; commit(r.txt + " "); build()
+                })
             }
         }
-
-        val close = Button(this)
-        close.text = "✕ বন্ধ করুন"
-        close.isAllCaps = false
-        close.setTextColor(th.text)
-        val g2 = GradientDrawable()
-        g2.setColor(th.fn)
-        g2.cornerRadius = dp(9).toFloat()
-        close.background = g2
-        close.setOnClickListener { panel = false; build() }
-        val lp2 = LinearLayout.LayoutParams(-1, dp(42))
-        lp2.setMargins(dp(4), dp(6), dp(4), dp(4))
-        col.addView(close, lp2)
+        col.addView(wide("✕  বন্ধ করুন", th.fn, 46, 15f) { panel = P_NONE; build() })
 
         val sv = ScrollView(this)
         sv.addView(col)
-        keysBox.addView(sv, LinearLayout.LayoutParams(-1, dp(250)))
+        keysBox.addView(sv, LinearLayout.LayoutParams(-1, dp(258)))
+    }
+
+    private fun buildEmoji() {
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        var r = row()
+        EMOJI.forEachIndexed { i, e ->
+            val tv = TextView(this)
+            tv.text = e
+            style(tv, 24f, Gravity.CENTER)
+            tv.background = keyBg(th.key)
+            val lp = LinearLayout.LayoutParams(0, dp(46), 1f)
+            lp.setMargins(dp(3), dp(3), dp(3), dp(3))
+            tv.layoutParams = lp
+            tv.setOnClickListener { commit(e); feedback(tv) }
+            r.addView(tv)
+            if ((i + 1) % 7 == 0) { col.addView(r); r = row() }
+        }
+        if (r.childCount > 0) col.addView(r)
+        col.addView(wide("✕  বন্ধ করুন", th.fn, 46, 15f) { panel = P_NONE; build() })
+
+        val sv = ScrollView(this)
+        sv.addView(col)
+        keysBox.addView(sv, LinearLayout.LayoutParams(-1, dp(258)))
     }
 
     /* --------------------------------------------------------------- typing */
@@ -373,20 +442,40 @@ class KeyboardService : InputMethodService() {
         if (mode == M_BN) (if (shift) c.uppercase() else "$c\n${HINT[c]}")
         else (if (shift) c.uppercase() else c.toString())
 
+    private fun shouldAutoCap(): Boolean {
+        val b = currentInputConnection?.getTextBeforeCursor(2, 0)?.toString() ?: return true
+        if (b.isEmpty()) return true
+        return b.endsWith(". ") || b.endsWith("। ") || b.endsWith("? ") ||
+            b.endsWith("! ") || b.endsWith("\n")
+    }
+
     private fun onLetter(c: Char) {
-        if (ctrl && mode != M_KO) {
-            ctrl = false
-            build()
-            shortcut(c)
-            return
-        }
         val sh = shift
         if (sh) shift = false
         when (mode) {
             M_BN -> avroKey(if (sh) c.uppercaseChar() else c)
-            M_EN -> { flush(); commit((if (sh) c.uppercaseChar() else c).toString()) }
+            M_EN -> {
+                val up = sh || (prefs.autoCap && shouldAutoCap())
+                flush()
+                commit((if (up) c.uppercaseChar() else c).toString())
+            }
         }
         if (sh) build()
+    }
+
+    /** Long-press on a letter: copy / paste / cut / select-all / undo, or just uppercase. */
+    private fun holdLetter(c: Char) {
+        when (c) {
+            'c' -> doCopy()
+            'v' -> paste()
+            'x' -> doCut()
+            'a' -> doSelectAll()
+            'z' -> currentInputConnection?.performContextMenuAction(android.R.id.undo)
+            else -> {
+                if (mode == M_BN) avroKey(c.uppercaseChar())
+                else { flush(); commit(c.uppercase()) }
+            }
+        }
     }
 
     private fun commit(s: String) {
@@ -424,6 +513,27 @@ class KeyboardService : InputMethodService() {
         flush()
         commit(s)
         if (prefs.autoSpace && (s == "।" || s == "." || s == "," || s == "?" || s == "!")) commit(" ")
+    }
+
+    /** Space bar — a second space becomes ". " (or "। " in Bangla). */
+    private fun space() {
+        flush()
+        val before = currentInputConnection?.getTextBeforeCursor(1, 0)?.toString() ?: ""
+        if (prefs.doubleSpace && before == " ") {
+            currentInputConnection?.deleteSurroundingText(1, 0)
+            if (typed.isNotEmpty()) typed.deleteCharAt(typed.length - 1)
+            commit(if (mode == M_BN) "। " else ". ")
+        } else {
+            commit(" ")
+        }
+    }
+
+    private fun moveCursor(left: Boolean) {
+        flush()
+        val conn = currentInputConnection ?: return
+        val code = if (left) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+        conn.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+        conn.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
     }
 
     private fun enter() {
@@ -465,16 +575,35 @@ class KeyboardService : InputMethodService() {
 
     /* ------------------------------------------------------ copy / paste etc */
 
-    private fun shortcut(c: Char) {
+    private fun doCopy() {
         val conn = currentInputConnection ?: return
-        when (c) {
-            'c' -> { flush(); conn.performContextMenuAction(android.R.id.copy); toast("কপি হয়েছে") }
-            'v' -> paste()
-            'x' -> { flush(); conn.performContextMenuAction(android.R.id.cut); toast("কাট হয়েছে") }
-            'a' -> { flush(); conn.performContextMenuAction(android.R.id.selectAll); toast("সব সিলেক্ট") }
-            'z' -> conn.performContextMenuAction(android.R.id.undo)
-            'y' -> conn.performContextMenuAction(android.R.id.redo)
+        flush()
+        val sel = conn.getSelectedText(0)
+        if (sel.isNullOrEmpty()) {
+            conn.performContextMenuAction(android.R.id.selectAll)
+            conn.performContextMenuAction(android.R.id.copy)
+            conn.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
+            conn.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_RIGHT))
+            toast("সব লেখা কপি হয়েছে")
+        } else {
+            conn.performContextMenuAction(android.R.id.copy)
+            toast("কপি হয়েছে")
         }
+    }
+
+    private fun doCut() {
+        val conn = currentInputConnection ?: return
+        flush()
+        if (conn.getSelectedText(0).isNullOrEmpty()) { toast("আগে A চেপে ধরে সব সিলেক্ট করুন"); return }
+        conn.performContextMenuAction(android.R.id.cut)
+        typed.setLength(0)
+        toast("কাট হয়েছে")
+    }
+
+    private fun doSelectAll() {
+        flush()
+        currentInputConnection?.performContextMenuAction(android.R.id.selectAll)
+        toast("সব সিলেক্ট হয়েছে")
     }
 
     private fun paste() {
@@ -505,8 +634,7 @@ class KeyboardService : InputMethodService() {
         mode = if (i >= 0) order[(i + 1) % order.size] else M_BN
         lastMode = mode
         shift = false
-        ctrl = false
-        panel = false
+        panel = P_NONE
         updateStatus()
         build()
     }
@@ -525,7 +653,6 @@ class KeyboardService : InputMethodService() {
             else -> if (mode == M_NUM || mode == M_SYM) lastMode else mode
         }
         shift = false
-        ctrl = false
         updateStatus()
     }
 
@@ -562,6 +689,7 @@ class KeyboardService : InputMethodService() {
             return
         }
         flush()
+        panel = P_NONE
         micOn = true
         sr = SpeechRecognizer.createSpeechRecognizer(this)
         sr?.setRecognitionListener(listener)

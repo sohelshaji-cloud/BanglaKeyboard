@@ -180,24 +180,27 @@ class MainActivity : Activity() {
 বাংলা (অভ্র): ইংরেজি অক্ষরে লিখুন, বাংলা হবে।
    যেমন  ami → আমি,  bangla → বাংলা
 
-한국어: আলাদা কোরিয়ান কিবোর্ড (두벌식) — ㅂㅈㄷㄱ সাজানো, ইংরেজি নয়।
+한국어: QWERTY কিবোর্ডেই কোরিয়ান টাইপ —
+   প্রতিটি কী-তে উপরে ইংরেজি, নিচে কোরিয়ান 글자।
 
 🔢 ১২৩ / 123 — শুধু নাম্বারের জন্য আলাদা কিবোর্ড।
-   চাইলে ০/1 দিয়ে বাংলা সংখ্যাও নিতে পারেন।
 
-Ctrl — আগে Ctrl চাপুন, তারপর:
-   • C = কপি        • V = পেস্ট
-   • X = কাট        • A = সব সিলেক্ট
-   • Z = আনডু
+লেখা চেপে ধরে রাখুন (long-press):
+   • C = কপি      • V = পেস্ট
+   • X = কাট      • A = সব সিলেক্ট
+   • Z = আনডু     • অন্য অক্ষর = বড় হাতের অক্ষর
 
-⌫ — একবার চাপ = একটা অক্ষর মুছে।
+⌫ — একবার চাপ = একটা মুছে।
 ⌫ — চেপে ধরে রাখলে = পুরো লেখা একসাথে মুছে যাবে।
 
-🎤 (উপরে ডান পাশে) — ভয়েস টাইপিং।
+◀ ▶ — কার্সার বাম / ডানে সরান।
+
+😊 — ইমোজি।   📌 — পিন করা লেখা।   ⚙ — সেটিংস।
+
+🎤 (উপরে ডান পাশে) — ভয়েস টাইপিং;
    বলার সাথে সাথেই লেখা উঠতে থাকবে।
 
-📌 — পিন করা লেখা থেকে দ্রুত বসান।
-⚙ — সেটিংস (থিম, উচ্চতা, শব্দ, কম্পন…)।
+সংখ্যা সারির কী চেপে ধরে রাখলে চিহ্ন (! @ # …) বসবে।
         """.trimIndent()
         AlertDialog.Builder(this).setTitle("ব্যবহার নির্দেশিকা").setMessage(msg)
             .setPositiveButton("বুঝেছি", null).show()
@@ -226,12 +229,26 @@ Ctrl — আগে Ctrl চাপুন, তারপর:
         }
         col.addView(sp)
 
-        label("কী-এর উচ্চতা (ছোট → বড়)")
+        label("🔠 বাটনের আকার (ছোট → বড়)")
+        val presets = LinearLayout(this)
+        presets.orientation = LinearLayout.HORIZONTAL
+        listOf("ছোট" to 44, "মাঝারি" to 54, "বড়" to 64, "খুব বড়" to 76).forEach { (nm, h) ->
+            val b = Button(this)
+            b.text = nm
+            b.isAllCaps = false
+            b.setOnClickListener {
+                prefs.keyHeight = h
+                Toast.makeText(this, "বাটনের আকার: $nm", Toast.LENGTH_SHORT).show()
+            }
+            presets.addView(b, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        col.addView(presets)
+
         val sb = SeekBar(this)
-        sb.max = 28
-        sb.progress = (prefs.keyHeight - 36).coerceIn(0, 28)
+        sb.max = 44
+        sb.progress = (prefs.keyHeight - 40).coerceIn(0, 44)
         sb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(s: SeekBar?, pr: Int, u: Boolean) { prefs.keyHeight = 36 + pr }
+            override fun onProgressChanged(s: SeekBar?, pr: Int, u: Boolean) { prefs.keyHeight = 40 + pr }
             override fun onStartTrackingTouch(s: SeekBar?) {}
             override fun onStopTrackingTouch(s: SeekBar?) {}
         })
@@ -244,6 +261,8 @@ Ctrl — আগে Ctrl চাপুন, তারপর:
             c.setOnCheckedChangeListener { _, v -> set(v) }
             col.addView(c)
         }
+        check("ইংরেজিতে বড় হাতের অক্ষর (Auto-capital)", { prefs.autoCap }, { prefs.autoCap = it })
+        check("স্পেস দুইবার চাপলে দাঁড়ি বসবে", { prefs.doubleSpace }, { prefs.doubleSpace = it })
         check("কী চাপলে শব্দ", { prefs.sound }, { prefs.sound = it })
         check("কী চাপলে কম্পন", { prefs.vibrate }, { prefs.vibrate = it })
         check("দাঁড়ি / কমার পরে অটো-স্পেস", { prefs.autoSpace }, { prefs.autoSpace = it })
