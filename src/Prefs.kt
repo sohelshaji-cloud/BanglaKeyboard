@@ -1,0 +1,46 @@
+package com.bangla.keyboard
+
+import android.content.Context
+
+/** All user settings, stored in SharedPreferences "p". */
+class Prefs(ctx: Context) {
+    private val sp = ctx.getSharedPreferences("p", Context.MODE_PRIVATE)
+
+    var theme: Int
+        get() = sp.getInt("theme", 0)
+        set(v) { sp.edit().putInt("theme", v).apply() }
+
+    var keyHeight: Int
+        get() = sp.getInt("keyH", 50)
+        set(v) { sp.edit().putInt("keyH", v).apply() }
+
+    var sound: Boolean
+        get() = sp.getBoolean("sound", true)
+        set(v) { sp.edit().putBoolean("sound", v).apply() }
+
+    var vibrate: Boolean
+        get() = sp.getBoolean("vib", true)
+        set(v) { sp.edit().putBoolean("vib", v).apply() }
+
+    var autoSpace: Boolean
+        get() = sp.getBoolean("aspace", true)
+        set(v) { sp.edit().putBoolean("aspace", v).apply() }
+
+    /** Show Bengali numerals (১২৩) under the digit row in the Bangla keyboard. */
+    var banglaDigits: Boolean
+        get() = sp.getBoolean("bdigits", true)
+        set(v) { sp.edit().putBoolean("bdigits", v).apply() }
+
+    /** Number keyboard types Bengali numerals (০১২) instead of ASCII. */
+    var numBangla: Boolean
+        get() = sp.getBoolean("nbangla", false)
+        set(v) { sp.edit().putBoolean("nbangla", v).apply() }
+
+    var key: String
+        get() = sp.getString("key", "") ?: ""
+        set(v) { sp.edit().putString("key", v).apply() }
+
+    var model: String
+        get() = sp.getString("model", "gemini-2.5-flash") ?: "gemini-2.5-flash"
+        set(v) { sp.edit().putString("model", v).apply() }
+}

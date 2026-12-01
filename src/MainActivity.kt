@@ -3,21 +3,32 @@ package com.bangla.keyboard
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.View
 import android.view.inputmethod.InputMethodManager
+import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ListView
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.Spinner
+import android.widget.TextView
 import android.widget.Toast
 
 class MainActivity : Activity() {
     private lateinit var db: Db
+    private lateinit var prefs: Prefs
     private lateinit var list: ListView
     private lateinit var q: EditText
     private var rows = listOf<Row>()
@@ -32,39 +43,54 @@ class MainActivity : Activity() {
         return b
     }
 
-    private fun confirm(msg: String, ok: () -> Unit) {
-        AlertDialog.Builder(this).setMessage(msg)
-            .setPositiveButton("মুছুন") { _, _ -> ok() }
-            .setNegativeButton("না", null).show()
-    }
-
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
         db = Db(this)
-        val sp = getSharedPreferences("p", 0)
+        prefs = Prefs(this)
+
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
-        root.setPadding(dp(12), dp(36), dp(12), dp(8))
-        root.addView(btn("১. কিবোর্ড চালু করুন") { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) })
-        root.addView(btn("২. কিবোর্ড বেছে নিন") {
+        root.setPadding(dp(12), dp(30), dp(12), dp(8))
+
+        val head = LinearLayout(this)
+        head.orientation = LinearLayout.VERTICAL
+
+        val title = TextView(this)
+        title.text = "⌨️ বাংলা কিবোর্ড"
+        title.textSize = 20f
+        title.setPadding(0, 0, 0, dp(6))
+        head.addView(title)
+
+        head.addView(btn("১. কিবোর্ড চালু করুন") {
+            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+        })
+        head.addView(btn("২. কিবোর্ড বেছে নিন") {
             (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
         })
-        root.addView(btn("৩. মাইক্রোফোনের অনুমতি দিন") {
+        head.addView(btn("৩. মাইক্রোফোনের অনুমতি দিন") {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
         })
+
+        val rowA = LinearLayout(this)
+        rowA.orientation = LinearLayout.HORIZONTAL
+        rowA.addView(btn("📖 ব্যবহার নির্দেশিকা") { help() }, LinearLayout.LayoutParams(0, -2, 1f))
+        rowA.addView(btn("⚙️ সেটিংস") { settings() }, LinearLayout.LayoutParams(0, -2, 1f))
+        head.addView(rowA)
+
         val key = EditText(this)
-        key.hint = "Gemini API কী (ঐচ্ছিক)"
-        key.setText(sp.getString("key", ""))
+        key.hint = "Gemini API কী (ভয়েস বানান ঠিক করতে, ঐচ্ছিক)"
+        key.setText(prefs.key)
         val model = EditText(this)
         model.hint = "মডেল"
-        model.setText(sp.getString("model", "gemini-2.5-flash"))
-        root.addView(key)
-        root.addView(model)
-        root.addView(btn("সেভ করুন") {
-            val m = model.text.toString().trim().ifEmpty { "gemini-2.5-flash" }
-            sp.edit().putString("key", key.text.toString().trim()).putString("model", m).apply()
+        model.setText(prefs.model)
+        head.addView(key)
+        head.addView(model)
+        head.addView(btn("সেভ করুন") {
+            prefs.key = key.text.toString().trim()
+            prefs.model = model.text.toString().trim().ifEmpty { "gemini-2.5-flash" }
             Toast.makeText(this, "সেভ হয়েছে", Toast.LENGTH_SHORT).show()
         })
+
         q = EditText(this)
         q.hint = "🔍 সেভ করা লেখা খুঁজুন"
         q.addTextChangedListener(object : TextWatcher {
@@ -72,32 +98,161 @@ class MainActivity : Activity() {
             override fun beforeTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
             override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
         })
-        root.addView(q)
+        head.addView(q)
+
         list = ListView(this)
+        list.addHeaderView(head)
         root.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
-        list.setOnItemClickListener { _, _, pos, _ ->
-            val r = rows[pos]
-            val msg = if (r.id < 0) "${r.day} তারিখের সব লেখা মুছবেন?" else "এই লেখাটি মুছবেন?"
-            confirm(msg) {
-                if (r.id < 0) db.delDay(r.day) else db.del(r.id)
-                refresh()
-            }
-        }
+        list.setOnItemClickListener { _, _, pos, _ -> onItem(pos - 1) }
+
         setContentView(root)
+        if (intent?.getBooleanExtra("settings", false) == true) settings()
     }
 
-    override fun onResume() { super.onResume(); refresh() }
+    override fun onNewIntent(i: Intent) {
+        super.onNewIntent(i)
+        if (i.getBooleanExtra("settings", false)) settings()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refresh()
+    }
 
     private fun refresh() {
         val all = db.list(q.text.toString().trim())
         val out = mutableListOf<Row>()
+        val pin = db.pinned()
+        if (pin.isNotEmpty()) {
+            out.add(Row(-2, "পিন করা", "", ""))
+            out.addAll(pin)
+        }
         var last = ""
         for (r in all) {
+            if (r.pin) continue
             if (r.day != last) { out.add(Row(-1, r.day, "", "")); last = r.day }
             out.add(r)
         }
         rows = out
-        list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1,
-            out.map { if (it.id < 0) "📅 ${it.day}  (পুরো দিন মুছতে ট্যাপ করুন)" else "${it.tm}  ${it.txt}" })
+        list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, out.map {
+            when {
+                it.id == -2L -> "📌 পিন করা"
+                it.id < 0L -> "📅 ${it.day}"
+                it.pin -> "📌 ${it.tm}  ${it.txt}"
+                else -> "${it.tm}  ${it.txt}"
+            }
+        })
+    }
+
+    private fun onItem(idx: Int) {
+        if (idx < 0 || idx >= rows.size) return
+        val r = rows[idx]
+        if (r.id == -2L) return
+        if (r.id < 0L) {
+            AlertDialog.Builder(this).setMessage("${r.day} তারিখের সব লেখা মুছবেন?")
+                .setPositiveButton("মুছুন") { _, _ -> db.delDay(r.day); refresh() }
+                .setNegativeButton("না", null).show()
+            return
+        }
+        val opts = arrayOf(
+            if (r.pin) "📌 আনপিন করুন" else "📌 পিন করুন",
+            "📋 কপি করুন",
+            "🗑 ডিলিট করুন")
+        AlertDialog.Builder(this).setTitle(r.txt.take(60)).setItems(opts) { _, which ->
+            when (which) {
+                0 -> { db.setPin(r.id, !r.pin); refresh() }
+                1 -> {
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("text", r.txt))
+                    Toast.makeText(this, "কপি হয়েছে", Toast.LENGTH_SHORT).show()
+                }
+                2 -> AlertDialog.Builder(this).setMessage("এই লেখাটি মুছবেন?")
+                    .setPositiveButton("মুছুন") { _, _ -> db.del(r.id); refresh() }
+                    .setNegativeButton("না", null).show()
+            }
+        }.show()
+    }
+
+    private fun help() {
+        val msg = """
+🌐 ভাষা বদল — বাংলা → English → 한국어
+
+বাংলা (অভ্র): ইংরেজি অক্ষরে লিখুন, বাংলা হবে।
+   যেমন  ami → আমি,  bangla → বাংলা
+
+한국어: আলাদা কোরিয়ান কিবোর্ড (두벌식) — ㅂㅈㄷㄱ সাজানো, ইংরেজি নয়।
+
+🔢 ১২৩ / 123 — শুধু নাম্বারের জন্য আলাদা কিবোর্ড।
+   চাইলে ০/1 দিয়ে বাংলা সংখ্যাও নিতে পারেন।
+
+Ctrl — আগে Ctrl চাপুন, তারপর:
+   • C = কপি        • V = পেস্ট
+   • X = কাট        • A = সব সিলেক্ট
+   • Z = আনডু
+
+⌫ — একবার চাপ = একটা অক্ষর মুছে।
+⌫ — চেপে ধরে রাখলে = পুরো লেখা একসাথে মুছে যাবে।
+
+🎤 (উপরে ডান পাশে) — ভয়েস টাইপিং।
+   বলার সাথে সাথেই লেখা উঠতে থাকবে।
+
+📌 — পিন করা লেখা থেকে দ্রুত বসান।
+⚙ — সেটিংস (থিম, উচ্চতা, শব্দ, কম্পন…)।
+        """.trimIndent()
+        AlertDialog.Builder(this).setTitle("ব্যবহার নির্দেশিকা").setMessage(msg)
+            .setPositiveButton("বুঝেছি", null).show()
+    }
+
+    private fun settings() {
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.setPadding(dp(16), dp(8), dp(16), dp(8))
+
+        fun label(t: String) {
+            val tv = TextView(this)
+            tv.text = t
+            tv.setPadding(0, dp(12), 0, dp(2))
+            col.addView(tv)
+        }
+
+        label("🎨 থিম")
+        val sp = Spinner(this)
+        sp.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
+            Themes.list.map { it.name })
+        sp.setSelection(prefs.theme)
+        sp.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) { prefs.theme = pos }
+            override fun onNothingSelected(p: AdapterView<*>?) {}
+        }
+        col.addView(sp)
+
+        label("কী-এর উচ্চতা (ছোট → বড়)")
+        val sb = SeekBar(this)
+        sb.max = 28
+        sb.progress = (prefs.keyHeight - 36).coerceIn(0, 28)
+        sb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar?, pr: Int, u: Boolean) { prefs.keyHeight = 36 + pr }
+            override fun onStartTrackingTouch(s: SeekBar?) {}
+            override fun onStopTrackingTouch(s: SeekBar?) {}
+        })
+        col.addView(sb)
+
+        fun check(t: String, get: () -> Boolean, set: (Boolean) -> Unit) {
+            val c = CheckBox(this)
+            c.text = t
+            c.isChecked = get()
+            c.setOnCheckedChangeListener { _, v -> set(v) }
+            col.addView(c)
+        }
+        check("কী চাপলে শব্দ", { prefs.sound }, { prefs.sound = it })
+        check("কী চাপলে কম্পন", { prefs.vibrate }, { prefs.vibrate = it })
+        check("দাঁড়ি / কমার পরে অটো-স্পেস", { prefs.autoSpace }, { prefs.autoSpace = it })
+        check("সংখ্যা সারিতে বাংলা সংখ্যা দেখাও (১২৩)", { prefs.banglaDigits }, { prefs.banglaDigits = it })
+        check("নাম্বার কিবোর্ডে বাংলা সংখ্যা (০১২)", { prefs.numBangla }, { prefs.numBangla = it })
+
+        val sv = ScrollView(this)
+        sv.addView(col)
+        AlertDialog.Builder(this).setTitle("⚙️ সেটিংস").setView(sv)
+            .setPositiveButton("ঠিক আছে", null).show()
     }
 }
