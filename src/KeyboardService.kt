@@ -540,15 +540,25 @@ class KeyboardService : InputMethodService() {
             }
             keysBox.addView(r)
         }
+        // The signs that no longer sit on the main row live here, one tap from ১২৩.
+        val s1 = row()
+        s1.addView(key("?", 1f, th.fn) { flush(); commit("?") })
+        s1.addView(key("!", 1f, th.fn) { flush(); commit("!") })
+        s1.addView(key("ঁ", 1f, th.fn) { flush(); commit("ঁ") })
+        s1.addView(key("্", 1f, th.fn) { flush(); commit("\u09CD") })
+        s1.addView(key("।", 1f, th.fn) { flush(); commit("।") })
+        s1.addView(key("৳", 1f, th.fn) { flush(); commit("৳") })
+        keysBox.addView(s1)
         val b = row()
         b.addView(key("🌐", 1.1f, th.fn) { switchLang() })
-        b.addView(key("অABC", 1.4f, th.fn) { mode = lastMode; build() })
-        b.addView(key("০/1", 1.1f, th.fn) { prefs.numBangla = !prefs.numBangla; build() })
-        b.addView(key("◀", 0.9f, th.fn) { moveCursor(true) })
-        b.addView(key("space", 2.4f) { space() })
-        b.addView(key("▶", 0.9f, th.fn) { moveCursor(false) })
+        b.addView(key("ABC", 1.3f, th.fn) { mode = lastMode; build() })
+        b.addView(key("০/1", 1.0f, th.fn) { prefs.numBangla = !prefs.numBangla; build() })
+        b.addView(key("ALT", 1.0f, th.fn, ts = 17f) { mode = M_SYM; build() })
+        b.addView(key("◀", 0.8f, th.fn) { moveCursor(true) })
+        b.addView(key("space", 2.0f) { space() })
+        b.addView(key("▶", 0.8f, th.fn) { moveCursor(false) })
         b.addView(backspaceKey(1.3f))
-        b.addView(key("↵", 1.3f, th.fn) { enter() })
+        b.addView(key("↵", 1.2f, th.fn) { enter() })
         keysBox.addView(b)
     }
 
@@ -560,10 +570,13 @@ class KeyboardService : InputMethodService() {
         }
         val b = row()
         b.addView(key("🌐", 1.0f, th.fn) { switchLang() })
-        b.addView(key("অABC", 1.15f, th.fn) { mode = lastMode; build() })
-        b.addView(key(if (symPage == 0) "১/২" else "২/২", 1.1f, th.accent) { symPage = 1 - symPage; build() })
+        b.addView(key("ABC", 1.15f, th.fn) { mode = lastMode; build() })
+        b.addView(key("১২৩", 1.1f, th.fn) { mode = M_NUM; build() })
+        b.addView(key("ALT", 1.1f, if (symPage == 1) th.accent else th.fn, ts = 17f) {
+            symPage = 1 - symPage; build()
+        })
         b.addView(key("◀", 0.8f, th.fn) { moveCursor(true) })
-        b.addView(key("space", 2.3f) { space() })
+        b.addView(key("space", 2.0f) { space() })
         b.addView(key("▶", 0.8f, th.fn) { moveCursor(false) })
         b.addView(backspaceKey(1.3f))
         b.addView(key("↵", 1.2f, th.fn) { enter() })
@@ -573,20 +586,14 @@ class KeyboardService : InputMethodService() {
     private fun bottomRow(): LinearLayout {
         val bn = mode == M_BN
         val b = row()
-        b.addView(key("🌐", 1.0f, th.fn) { switchLang() })
         b.addView(key(if (bn) "১২৩" else "123", 1.15f, th.fn) { mode = M_NUM; build() })
-        b.addView(key("◀", 0.8f, th.fn) { moveCursor(true) })
-        b.addView(key(spaceLabel(), 2.4f) { space() })
-        b.addView(key("▶", 0.8f, th.fn) { moveCursor(false) })
+        b.addView(key("😊", 0.95f, th.fn, ts = 19f) {
+            panel = if (panel == P_EMOJI) P_NONE else P_EMOJI; build()
+        })
+        // No 🌐 key in this layout — hold the spacebar to change language.
+        b.addView(key(spaceLabel(), 3.4f, hold = { switchLang() }) { space() })
         b.addView(key(if (bn) "।" else ".", 0.85f) { punct(if (bn) "।" else ".") })
-        b.addView(key("?", 0.75f) { punct("?") })
-        b.addView(key("!", 0.75f) { punct("!") })
-        if (bn) {
-            // one press each: হ + ঁ = হ্যাঁ, and ্ joins any two consonants
-            b.addView(key("ঁ", 0.75f, th.fn) { avroRaw("^") })
-            b.addView(key("্", 0.75f, th.fn) { avroRaw(",,") })
-        }
-        b.addView(key("↵", 1.0f, th.fn) { enter() })
+        b.addView(key("↵", 1.2f, th.fn) { enter() })
         return b
     }
 
