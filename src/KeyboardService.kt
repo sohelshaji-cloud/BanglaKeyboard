@@ -12,6 +12,7 @@ import android.inputmethodservice.InputMethodService
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -19,6 +20,7 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.SoundEffectConstants
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -154,17 +156,18 @@ class KeyboardService : InputMethodService() {
         return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
     }
 
-    private fun round(color: Int, radius: Int): GradientDrawable {
+    private fun round(color: Int, radius: Int, stroke: Int = 0): GradientDrawable {
         val g = GradientDrawable()
         g.setColor(color)
         g.cornerRadius = dp(radius).toFloat()
+        if (stroke != 0) g.setStroke(dp(2), stroke)
         return g
     }
 
     /** Rounded key with a soft "pressed" state instead of the default old button look. */
-    private fun keyBg(color: Int): Drawable {
-        val normal = round(color, 12)
-        val pressed = round(blend(color, 0xFFFFFFFF.toInt(), 0.24f), 12)
+    private fun keyBg(color: Int, stroke: Int = 0): Drawable {
+        val normal = round(color, 12, stroke)
+        val pressed = round(blend(color, 0xFFFFFFFF.toInt(), 0.24f), 12, stroke)
         return StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_pressed), pressed)
             addState(intArrayOf(), normal)
@@ -216,7 +219,12 @@ class KeyboardService : InputMethodService() {
         topBar.addView(key("📌", 1f, th.fn, 46, 19f) { panel = if (panel == P_PIN) P_NONE else P_PIN; build() })
         topBar.addView(key("😊", 1f, th.fn, 46, 19f) { panel = if (panel == P_EMOJI) P_NONE else P_EMOJI; build() })
         topBar.addView(key("⚙", 1f, th.fn, 46, 19f) { openSettings() })
-        topBar.addView(key("🎤", 1f, if (micOn) MIC_ON else th.accent, 46, 19f) { toggleMic() })
+        if (micOn) {
+            // listening — a red record dot with a red border, so it is obvious voice is running
+            topBar.addView(key("🔴", 1f, th.key, 46, 22f, MIC_ON) { toggleMic() })
+        } else {
+            topBar.addView(key("🎤", 1f, th.accent, 46, 22f) { toggleMic() })
+        }
     }
 
     private fun applyTheme() {
@@ -233,13 +241,13 @@ class KeyboardService : InputMethodService() {
     }
 
     private fun key(label: String, w: Float = 1f, bg: Int = th.key, h: Int = 0, ts: Float = 0f,
-                    hold: (() -> Unit)? = null, tap: () -> Unit): View {
+                    stroke: Int = 0, hold: (() -> Unit)? = null, tap: () -> Unit): View {
         val tv = TextView(this)
         tv.text = label
         tv.setPadding(0, 0, 0, 0)
         val hh = if (h == 0) prefs.keyHeight else h
         style(tv, if (ts > 0f) ts else (hh * 0.30f).coerceIn(12f, 27f), Gravity.CENTER)
-        tv.background = keyBg(bg)
+        tv.background = keyBg(bg, stroke)
         val lp = LinearLayout.LayoutParams(0, dp(hh), w)
         lp.setMargins(dp(3), dp(4), dp(3), dp(4))
         tv.layoutParams = lp
@@ -266,6 +274,70 @@ class KeyboardService : InputMethodService() {
     private fun feedback(v: View) {
         if (prefs.sound) v.playSoundEffect(SoundEffectConstants.CLICK)
         if (prefs.vibrate) v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+    }
+
+    private var repRunnable: Runnable? = null
+    private var downAt = 0L
+
+    private fun stopRepeat() {
+        repRunnable?.let { ui.removeCallbacks(it) }
+        repRunnable = null
+    }
+
+    /**
+     * Backspace. Tap = one character. Hold = fast repeated delete, speeding up as you keep
+     * holding; hold very long (>2.6s) and the rest of the text is wiped at once.
+     */
+    private fun backspaceKey(w: Float = 1.6f): View {
+        val tv = TextView(this)
+        tv.text = "⌫"
+        tv.setPadding(0, 0, 0, 0)
+        val hh = prefs.keyHeight
+        style(tv, (hh * 0.30f).coerceIn(12f, 27f), Gravity.CENTER)
+        tv.background = keyBg(th.fn)
+        val lp = LinearLayout.LayoutParams(0, dp(hh), w)
+        lp.setMargins(dp(3), dp(4), dp(3), dp(4))
+        tv.layoutParams = lp
+        tv.setOnTouchListener { v, e ->
+            when (e.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    v.isPressed = true
+                    feedback(v)
+                    downAt = SystemClock.uptimeMillis()
+                    var d = 300L
+                    val r = object : Runnable {
+                        override fun run() {
+                            if (SystemClock.uptimeMillis() - downAt > 2600) {
+                                stopRepeat()
+                                v.isPressed = false
+                                clearAll()
+                                return
+                            }
+                            back()
+                            if (prefs.vibrate) v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            d = (d * 0.68).toLong().coerceAtLeast(26L)
+                            ui.postDelayed(this, d)
+                        }
+                    }
+                    repRunnable = r
+                    ui.postDelayed(r, d)
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    stopRepeat()
+                    v.isPressed = false
+                    if (SystemClock.uptimeMillis() - downAt < 300) back()
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    stopRepeat()
+                    v.isPressed = false
+                    true
+                }
+                else -> false
+            }
+        }
+        return tv
     }
 
     private fun build() {
@@ -297,7 +369,7 @@ class KeyboardService : InputMethodService() {
             val r = row()
             if (i == 2) r.addView(key("⇧", 1.6f, if (shift) th.accent else th.fn) { shift = !shift; build() })
             s.forEach { c -> r.addView(key(label(c), hold = { holdLetter(c) }) { onLetter(c) }) }
-            if (i == 2) r.addView(key("⌫", 1.6f, th.fn, hold = { clearAll() }) { back() })
+            if (i == 2) r.addView(backspaceKey(1.6f))
             keysBox.addView(r)
         }
         keysBox.addView(bottomRow())
@@ -313,7 +385,7 @@ class KeyboardService : InputMethodService() {
                 val out = if (shift) (KOS[c] ?: j) else j
                 r.addView(key("$c\n$out") { koKey(out) })
             }
-            if (i == 2) r.addView(key("⌫", 1.6f, th.fn, hold = { clearAll() }) { back() })
+            if (i == 2) r.addView(backspaceKey(1.6f))
             keysBox.addView(r)
         }
         keysBox.addView(bottomRow())
@@ -339,7 +411,7 @@ class KeyboardService : InputMethodService() {
         b.addView(key("◀", 0.9f, th.fn) { moveCursor(true) })
         b.addView(key("space", 2.4f) { space() })
         b.addView(key("▶", 0.9f, th.fn) { moveCursor(false) })
-        b.addView(key("⌫", 1.3f, th.fn, hold = { clearAll() }) { back() })
+        b.addView(backspaceKey(1.3f))
         b.addView(key("↵", 1.3f, th.fn) { enter() })
         keysBox.addView(b)
     }
@@ -356,7 +428,7 @@ class KeyboardService : InputMethodService() {
         b.addView(key("◀", 0.9f, th.fn) { moveCursor(true) })
         b.addView(key("space", 2.8f) { space() })
         b.addView(key("▶", 0.9f, th.fn) { moveCursor(false) })
-        b.addView(key("⌫", 1.3f, th.fn, hold = { clearAll() }) { back() })
+        b.addView(backspaceKey(1.3f))
         b.addView(key("↵", 1.3f, th.fn) { enter() })
         keysBox.addView(b)
     }
@@ -664,6 +736,7 @@ class KeyboardService : InputMethodService() {
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        stopRepeat()
         flush()
         saveTyped()
         stopMic()
