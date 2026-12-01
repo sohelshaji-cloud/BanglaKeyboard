@@ -13,8 +13,6 @@ data class KTheme(
 
 object Themes {
     val list = listOf(
-        KTheme("ডার্ক নেভি", 0xFF0F172A.toInt(), 0xFF1E293B.toInt(), 0xFF1E293B.toInt(),
-            0xFF3B82F6.toInt(), 0xFFF8FAFC.toInt(), 0xFF94A3B8.toInt()),
         KTheme("ডার্ক", 0xFF1B211E.toInt(), 0xFF2A322E.toInt(), 0xFF39433E.toInt(),
             0xFF3FBF93.toInt(), 0xFFE8ECE9.toInt(), 0xFF9DB0A8.toInt()),
         KTheme("লাইট", 0xFFF3F5F4.toInt(), 0xFFFFFFFF.toInt(), 0xFFDCE3DF.toInt(),

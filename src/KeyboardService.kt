@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -124,12 +123,6 @@ class KeyboardService : InputMethodService() {
         val LANGNAMES = arrayOf("Bengali", "English", "Korean", "English", "English")
         const val BN_DIGITS = "০১২৩৪৫৬৭৮৯"
         const val MIC_ON = 0xFFC43A2F.toInt()
-        const val GLYPH_MIC = 1
-        const val GLYPH_SHIFT = 2
-        const val GLYPH_BACK = 3
-        const val GLYPH_ENTER = 4
-        const val GLYPH_LEFT = 5
-        const val GLYPH_RIGHT = 6
     }
 
     private lateinit var prefs: Prefs
@@ -183,9 +176,9 @@ class KeyboardService : InputMethodService() {
     }
 
     /** Rounded key with a soft "pressed" state instead of the default old button look. */
-    private fun keyBg(color: Int, stroke: Int = 0, radius: Int = 12): Drawable {
-        val normal = round(color, radius, stroke)
-        val pressed = round(blend(color, 0xFFFFFFFF.toInt(), 0.24f), radius, stroke)
+    private fun keyBg(color: Int, stroke: Int = 0): Drawable {
+        val normal = round(color, 12, stroke)
+        val pressed = round(blend(color, 0xFFFFFFFF.toInt(), 0.24f), 12, stroke)
         return StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_pressed), pressed)
             addState(intArrayOf(), normal)
@@ -234,9 +227,9 @@ class KeyboardService : InputMethodService() {
         status.isSingleLine = true
         status.text = NAMES[mode]
         topBar.addView(status, LinearLayout.LayoutParams(0, dp(46), 1f))
-        topBar.addView(key("📌", 1f, th.fn, 42, 15f) { panel = if (panel == P_PIN) P_NONE else P_PIN; build() })
-        topBar.addView(key("😊", 1f, th.fn, 42, 15f) { panel = if (panel == P_EMOJI) P_NONE else P_EMOJI; build() })
-        topBar.addView(key("⚙", 1f, th.fn, 42, 15f) { openSettings() })
+        topBar.addView(key("📌", 1f, th.fn, 46, 19f) { panel = if (panel == P_PIN) P_NONE else P_PIN; build() })
+        topBar.addView(key("😊", 1f, th.fn, 46, 19f) { panel = if (panel == P_EMOJI) P_NONE else P_EMOJI; build() })
+        topBar.addView(key("⚙", 1f, th.fn, 46, 19f) { openSettings() })
         topBar.addView(micKey())
     }
 
@@ -246,9 +239,9 @@ class KeyboardService : InputMethodService() {
         val lp = LinearLayout.LayoutParams(0, dp(46), 1.05f)
         lp.setMargins(dp(3), dp(4), dp(3), dp(4))
         f.layoutParams = lp
-        f.background = keyBg(th.key, if (micOn) MIC_ON else 0, (46 * 0.28f).toInt())
+        f.background = keyBg(th.key, if (micOn) MIC_ON else 0)
         f.isClickable = true
-        val icon = Glyph(this, GLYPH_MIC)
+        val icon = MicIcon(this)
         icon.listening = micOn
         f.addView(icon, FrameLayout.LayoutParams(-1, -1))
         f.setOnClickListener { toggleMic(); feedback(f) }
@@ -256,6 +249,34 @@ class KeyboardService : InputMethodService() {
     }
 
     /** A vector-style microphone glyph, drawn by hand so it matches AI-app voice buttons. */
+    private inner class MicIcon(ctx: Context) : View(ctx) {
+        var listening = false
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        override fun onDraw(canvas: Canvas) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            if (w <= 0f || h <= 0f) return
+            val cx = w / 2f
+            val r = minOf(w, h) * 0.155f
+            val top = h * 0.18f
+            val bot = h * 0.55f
+            p.color = if (listening) MIC_ON else th.text
+            p.style = Paint.Style.FILL
+            canvas.drawRoundRect(RectF(cx - r, top, cx + r, bot), r, r, p)
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = minOf(w, h) * 0.072f
+            p.strokeCap = Paint.Cap.ROUND
+            val ar = r * 1.9f
+            canvas.drawArc(RectF(cx - ar, top + r * 0.45f, cx + ar, bot + r * 0.65f), 0f, 180f, false, p)
+            canvas.drawLine(cx, bot + r * 0.9f, cx, h * 0.83f, p)
+            canvas.drawLine(cx - r * 0.95f, h * 0.85f, cx + r * 0.95f, h * 0.85f, p)
+            if (listening) {
+                p.style = Paint.Style.FILL
+                canvas.drawCircle(cx, h * 0.12f, r * 0.4f, p)
+            }
+        }
+    }
+
     private fun applyTheme() {
         if (!::rootView.isInitialized) return
         rootView.setBackgroundColor(th.bg)
@@ -269,145 +290,21 @@ class KeyboardService : InputMethodService() {
         return r
     }
 
-    /**
-     * One key. [sub] is the small hint drawn in the top-right corner (like the reference
-     * design), [glyph] draws a vector icon instead of a letter.
-     */
     private fun key(label: String, w: Float = 1f, bg: Int = th.key, h: Int = 0, ts: Float = 0f,
-                    stroke: Int = 0, hold: (() -> Unit)? = null, sub: String = "",
-                    glyph: Int = 0, tap: () -> Unit): View {
+                    stroke: Int = 0, hold: (() -> Unit)? = null, tap: () -> Unit): View {
+        val tv = TextView(this)
+        tv.text = label
+        tv.setPadding(0, 0, 0, 0)
         val hh = if (h == 0) prefs.keyHeight else h
-        val rad = (hh * 0.28f).toInt()
-        val f = FrameLayout(this)
+        style(tv, if (ts > 0f) ts else (hh * 0.30f).coerceIn(12f, 27f), Gravity.CENTER)
+        tv.background = keyBg(bg, stroke)
         val lp = LinearLayout.LayoutParams(0, dp(hh), w)
         lp.setMargins(dp(3), dp(4), dp(3), dp(4))
-        f.layoutParams = lp
-        f.background = keyBg(bg, stroke, rad)
-        f.isClickable = true
-        if (glyph != 0) {
-            val g = Glyph(this, glyph)
-            g.tint = th.text
-            f.addView(g, FrameLayout.LayoutParams(-1, -1))
-        } else {
-            val tv = TextView(this)
-            tv.text = label
-            style(tv, if (ts > 0f) ts else (hh * 0.30f).coerceIn(12f, 27f), Gravity.CENTER)
-            f.addView(tv, FrameLayout.LayoutParams(-1, -1))
-            if (sub.isNotEmpty()) {
-                val st = TextView(this)
-                st.text = sub
-                st.setTextColor(th.sub)
-                st.textSize = (hh * 0.16f).coerceIn(9f, 15f)
-                st.includeFontPadding = false
-                st.gravity = Gravity.CENTER
-                val slp = FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END)
-                slp.setMargins(0, dp(4), dp(7), 0)
-                f.addView(st, slp)
-            }
-        }
-        f.setOnClickListener { tap(); feedback(f) }
+        tv.layoutParams = lp
+        tv.setOnClickListener { tap(); feedback(tv) }
         val hd = hold
-        if (hd != null) f.setOnLongClickListener { hd(); feedback(f); true }
-        return f
-    }
-
-    /** Vector icons drawn by hand, so the keys match the reference design. */
-    private inner class Glyph(ctx: Context, private val kind: Int) : View(ctx) {
-        var tint = 0xFFFFFFFF.toInt()
-        var listening = false
-        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-
-        override fun onDraw(canvas: Canvas) {
-            val w = width.toFloat(); val h = height.toFloat()
-            if (w <= 0f || h <= 0f) return
-            val cx = w / 2f; val cy = h / 2f
-            val s = minOf(w, h)
-            p.color = if (kind == GLYPH_MIC && listening) MIC_ON else tint
-            p.strokeJoin = Paint.Join.ROUND
-            p.strokeCap = Paint.Cap.ROUND
-            when (kind) {
-                GLYPH_MIC -> {
-                    val r = s * 0.155f
-                    val top = cy - h * 0.5f + h * 0.18f
-                    val bot = cy - h * 0.5f + h * 0.55f
-                    p.style = Paint.Style.FILL
-                    canvas.drawRoundRect(RectF(cx - r, top, cx + r, bot), r, r, p)
-                    p.style = Paint.Style.STROKE
-                    p.strokeWidth = s * 0.072f
-                    val ar = r * 1.9f
-                    canvas.drawArc(RectF(cx - ar, top + r * 0.45f, cx + ar, bot + r * 0.65f), 0f, 180f, false, p)
-                    canvas.drawLine(cx, bot + r * 0.9f, cx, cy + h * 0.33f, p)
-                    canvas.drawLine(cx - r * 0.95f, cy + h * 0.35f, cx + r * 0.95f, cy + h * 0.35f, p)
-                    if (listening) {
-                        p.style = Paint.Style.FILL
-                        canvas.drawCircle(cx, cy - h * 0.38f, r * 0.4f, p)
-                    }
-                }
-                GLYPH_SHIFT -> {
-                    val hh = s * 0.30f; val ww = s * 0.34f
-                    val path = Path()
-                    path.moveTo(cx, cy - hh)
-                    path.lineTo(cx - ww, cy)
-                    path.lineTo(cx - ww * 0.45f, cy)
-                    path.lineTo(cx - ww * 0.45f, cy + hh)
-                    path.lineTo(cx + ww * 0.45f, cy + hh)
-                    path.lineTo(cx + ww * 0.45f, cy)
-                    path.lineTo(cx + ww, cy)
-                    path.close()
-                    p.style = Paint.Style.FILL
-                    canvas.drawPath(path, p)
-                }
-                GLYPH_BACK -> {
-                    val hh = s * 0.26f; val ww = s * 0.40f
-                    val path = Path()
-                    path.moveTo(cx - ww, cy)
-                    path.lineTo(cx - ww * 0.35f, cy - hh)
-                    path.lineTo(cx + ww * 0.75f, cy - hh)
-                    path.lineTo(cx + ww * 0.75f, cy + hh)
-                    path.lineTo(cx - ww * 0.35f, cy + hh)
-                    path.close()
-                    p.style = Paint.Style.STROKE
-                    p.strokeWidth = s * 0.055f
-                    canvas.drawPath(path, p)
-                    val k = s * 0.10f
-                    canvas.drawLine(cx - k, cy - k, cx + k, cy + k, p)
-                    canvas.drawLine(cx + k, cy - k, cx - k, cy + k, p)
-                }
-                GLYPH_ENTER -> {
-                    val ww = s * 0.22f; val hh = s * 0.18f
-                    p.style = Paint.Style.STROKE
-                    p.strokeWidth = s * 0.06f
-                    canvas.drawLine(cx + ww, cy - hh, cx - ww * 0.25f, cy - hh, p)
-                    canvas.drawLine(cx - ww * 0.25f, cy - hh, cx - ww * 0.25f, cy + hh * 0.6f, p)
-                    val path = Path()
-                    path.moveTo(cx - ww * 0.75f, cy + hh * 0.15f)
-                    path.lineTo(cx - ww * 0.25f, cy + hh)
-                    path.lineTo(cx + ww * 0.25f, cy + hh * 0.15f)
-                    p.style = Paint.Style.FILL
-                    canvas.drawPath(path, p)
-                }
-                GLYPH_LEFT -> {
-                    p.style = Paint.Style.FILL
-                    val a = s * 0.20f
-                    val path = Path()
-                    path.moveTo(cx - a, cy)
-                    path.lineTo(cx + a * 0.7f, cy - a * 1.1f)
-                    path.lineTo(cx + a * 0.7f, cy + a * 1.1f)
-                    path.close()
-                    canvas.drawPath(path, p)
-                }
-                GLYPH_RIGHT -> {
-                    p.style = Paint.Style.FILL
-                    val a = s * 0.20f
-                    val path = Path()
-                    path.moveTo(cx + a, cy)
-                    path.lineTo(cx - a * 0.7f, cy - a * 1.1f)
-                    path.lineTo(cx - a * 0.7f, cy + a * 1.1f)
-                    path.close()
-                    canvas.drawPath(path, p)
-                }
-            }
-        }
+        if (hd != null) tv.setOnLongClickListener { hd(); feedback(tv); true }
+        return tv
     }
 
     /** Full-width row (used in the pin / emoji panels). */
@@ -442,17 +339,16 @@ class KeyboardService : InputMethodService() {
      * holding; hold very long (>2.6s) and the rest of the text is wiped at once.
      */
     private fun backspaceKey(w: Float = 1.6f): View {
+        val tv = TextView(this)
+        tv.text = "⌫"
+        tv.setPadding(0, 0, 0, 0)
         val hh = prefs.keyHeight
-        val f = FrameLayout(this)
-        f.background = keyBg(th.fn, 0, (hh * 0.28f).toInt())
+        style(tv, (hh * 0.30f).coerceIn(12f, 27f), Gravity.CENTER)
+        tv.background = keyBg(th.fn)
         val lp = LinearLayout.LayoutParams(0, dp(hh), w)
         lp.setMargins(dp(3), dp(4), dp(3), dp(4))
-        f.layoutParams = lp
-        f.isClickable = true
-        val g = Glyph(this, GLYPH_BACK)
-        g.tint = th.text
-        f.addView(g, FrameLayout.LayoutParams(-1, -1))
-        f.setOnTouchListener { v, e ->
+        tv.layoutParams = lp
+        tv.setOnTouchListener { v, e ->
             when (e.action) {
                 MotionEvent.ACTION_DOWN -> {
                     v.isPressed = true
@@ -491,46 +387,7 @@ class KeyboardService : InputMethodService() {
                 else -> false
             }
         }
-        return f
-    }
-
-    /**
-     * Spacebar in the reference style: the language name in the middle, cursor arrows at the
-     * ends. Tap = space, long press = switch language.
-     */
-    private fun spaceBar(w: Float): View {
-        val hh = prefs.keyHeight
-        val f = FrameLayout(this)
-        val lp = LinearLayout.LayoutParams(0, dp(hh), w)
-        lp.setMargins(dp(3), dp(4), dp(3), dp(4))
-        f.layoutParams = lp
-        f.background = keyBg(th.key, 0, (hh * 0.28f).toInt())
-        f.isClickable = true
-
-        val lbl = TextView(this)
-        lbl.text = spaceLabel()
-        style(lbl, (hh * 0.26f).coerceIn(11f, 22f), Gravity.CENTER)
-        f.addView(lbl, FrameLayout.LayoutParams(-1, -1))
-
-        val left = Glyph(this, GLYPH_LEFT)
-        left.tint = th.text
-        left.isClickable = true
-        val llp = FrameLayout.LayoutParams(dp(26), dp(26), Gravity.START or Gravity.CENTER_VERTICAL)
-        llp.setMargins(dp(12), 0, 0, 0)
-        f.addView(left, llp)
-        left.setOnClickListener { moveCursor(true); feedback(f) }
-
-        val right = Glyph(this, GLYPH_RIGHT)
-        right.tint = th.text
-        right.isClickable = true
-        val rlp = FrameLayout.LayoutParams(dp(26), dp(26), Gravity.END or Gravity.CENTER_VERTICAL)
-        rlp.setMargins(0, 0, dp(12), 0)
-        f.addView(right, rlp)
-        right.setOnClickListener { moveCursor(false); feedback(f) }
-
-        f.setOnClickListener { space(); feedback(f) }
-        f.setOnLongClickListener { switchLang(); feedback(f); true }
-        return f
+        return tv
     }
 
     private var symPage = 0
@@ -569,8 +426,8 @@ class KeyboardService : InputMethodService() {
     private fun buildLetters() {
         val r0 = row()
         "1234567890".forEach { d ->
-            val sb = if (mode == M_BN && prefs.banglaDigits) BN_DIGITS[d - '0'].toString() else ""
-            r0.addView(key("$d", hold = { flush(); commit(NUMSYM[d]!!) }, sub = sb) {
+            val lb = if (mode == M_BN && prefs.banglaDigits) "$d\n${BN_DIGITS[d - '0']}" else "$d"
+            r0.addView(key(lb, hold = { flush(); commit(NUMSYM[d]!!) }) {
                 if (mode == M_BN) avroKey(d) else { flush(); commit(d.toString()) }
             })
         }
@@ -578,15 +435,13 @@ class KeyboardService : InputMethodService() {
 
         listOf("qwertyuiop", "asdfghjkl", "zxcvbnm").forEachIndexed { i, s ->
             val r = row()
-            if (i == 2) r.addView(key("", 1.6f, if (shift) th.accent else th.fn, glyph = GLYPH_SHIFT) { shift = !shift; build() })
+            if (i == 2) r.addView(key("⇧", 1.6f, if (shift) th.accent else th.fn) { shift = !shift; build() })
             s.forEach { c ->
                 // Only the copy/paste shortcut letters keep a long-press. Every other letter
                 // must still fire a normal tap — a slightly long press used to send "H" instead
                 // of "h", which is why "ha" came out as "Hআ".
                 val h: (() -> Unit)? = if (c in "cvxaz") ({ holdLetter(c) }) else null
-                val main = if (shift) c.uppercase() else c.toString()
-                val sb = if (mode == M_BN && !shift) HINT[c].toString() else ""
-                r.addView(key(main, hold = h, sub = sb) { onLetter(c) })
+                r.addView(key(label(c), hold = h) { onLetter(c) })
             }
             if (i == 2) r.addView(backspaceKey(1.6f))
             keysBox.addView(r)
@@ -607,11 +462,11 @@ class KeyboardService : InputMethodService() {
     private fun buildKoDubeol() {
         listOf("qwertyuiop", "asdfghjkl", "zxcvbnm").forEachIndexed { i, s ->
             val r = row()
-            if (i == 2) r.addView(key("", 1.6f, if (shift) th.accent else th.fn, glyph = GLYPH_SHIFT) { shift = !shift; build() })
+            if (i == 2) r.addView(key("⇧", 1.6f, if (shift) th.accent else th.fn) { shift = !shift; build() })
             s.forEach { c ->
                 val j = KO[c]!!
                 val out = if (shift) (KOS[c] ?: j) else j
-                r.addView(key(out.toString(), sub = if (prefs.koLatin) c.toString() else "") { koKey(out) })
+                r.addView(key(if (prefs.koLatin) "$c\n$out" else "$out") { koKey(out) })
             }
             if (i == 2) r.addView(backspaceKey(1.6f))
             keysBox.addView(r)
@@ -624,18 +479,18 @@ class KeyboardService : InputMethodService() {
         val r0 = row()
         Sebeol.DIGITS.forEach { d ->
             val dj = Sebeol.DIGIT[d]!!
-            r0.addView(key(dj.toString(), 1f, th.key, sub = if (prefs.koLatin) d.toString() else "") { koKey(dj) })
+            r0.addView(key(if (prefs.koLatin) "$d\n$dj" else "$dj", 1f, th.key) { koKey(dj) })
         }
         keysBox.addView(r0)
         Sebeol.ROWS.forEachIndexed { i, s ->
             val r = row()
-            if (i == 2) r.addView(key("", 1.5f, if (koShift) th.accent else th.fn, glyph = GLYPH_SHIFT) {
+            if (i == 2) r.addView(key("⇧", 1.5f, if (koShift) th.accent else th.fn) {
                 koShift = !koShift; build()
             })
             s.forEach { c ->
                 val base = Sebeol.BASE[c]!!
                 val j = if (koShift) (Sebeol.SHIFT[c] ?: base) else base
-                r.addView(key(j.toString(), sub = if (prefs.koLatin) c.toString() else "") { koKey(j) })
+                r.addView(key(if (prefs.koLatin) "$c\n$j" else "$j") { koKey(j) })
             }
             if (i == 2) r.addView(backspaceKey(1.6f))
             keysBox.addView(r)
@@ -655,7 +510,7 @@ class KeyboardService : InputMethodService() {
             if (cs.size == 1) r.addView(spacer(1f))
             cs.forEach { c ->
                 val cyc = Cheonjiin.CON[c]!!
-                r.addView(key("$c", 1f, th.key, prefs.keyHeight + 4, sub = cyc.substring(1)) { koCjCon(c) })
+                r.addView(key("$c\n${cyc.substring(1)}", 1f, th.key, prefs.keyHeight + 4) { koCjCon(c) })
             }
             if (cs.size == 1) r.addView(spacer(1f))
             keysBox.addView(r)
@@ -677,8 +532,8 @@ class KeyboardService : InputMethodService() {
             val r = row()
             s.forEach { c ->
                 val bn = prefs.numBangla && c.isDigit()
-                val sb = if (bn) BN_DIGITS[c - '0'].toString() else ""
-                r.addView(key(c.toString(), 1f, th.key, (prefs.keyHeight + 6), sub = sb) {
+                val lb = if (bn) "$c\n${BN_DIGITS[c - '0']}" else c.toString()
+                r.addView(key(lb, 1f, th.key, (prefs.keyHeight + 6)) {
                     flush()
                     commit(if (bn) BN_DIGITS[c - '0'].toString() else c.toString())
                 })
@@ -686,12 +541,14 @@ class KeyboardService : InputMethodService() {
             keysBox.addView(r)
         }
         val b = row()
-        b.addView(key("🌐", 0.9f, th.fn) { switchLang() })
-        b.addView(key("ABC", 1.0f, th.fn) { mode = lastMode; build() })
-        b.addView(key("০/1", 0.9f, th.fn) { prefs.numBangla = !prefs.numBangla; build() })
-        b.addView(spaceBar(2.9f))
-        b.addView(backspaceKey(1.2f))
-        b.addView(key("", 1.2f, th.fn, glyph = GLYPH_ENTER) { enter() })
+        b.addView(key("🌐", 1.1f, th.fn) { switchLang() })
+        b.addView(key("অABC", 1.4f, th.fn) { mode = lastMode; build() })
+        b.addView(key("০/1", 1.1f, th.fn) { prefs.numBangla = !prefs.numBangla; build() })
+        b.addView(key("◀", 0.9f, th.fn) { moveCursor(true) })
+        b.addView(key("space", 2.4f) { space() })
+        b.addView(key("▶", 0.9f, th.fn) { moveCursor(false) })
+        b.addView(backspaceKey(1.3f))
+        b.addView(key("↵", 1.3f, th.fn) { enter() })
         keysBox.addView(b)
     }
 
@@ -702,31 +559,34 @@ class KeyboardService : InputMethodService() {
             keysBox.addView(r)
         }
         val b = row()
-        b.addView(key("🌐", 0.9f, th.fn) { switchLang() })
-        b.addView(key("ABC", 1.0f, th.fn) { mode = lastMode; build() })
-        b.addView(key("ALT", 0.9f, if (symPage == 1) th.accent else th.fn, ts = 17f) {
-            symPage = 1 - symPage; build()
-        })
-        b.addView(spaceBar(2.9f))
-        b.addView(backspaceKey(1.2f))
-        b.addView(key("", 1.2f, th.fn, glyph = GLYPH_ENTER) { enter() })
+        b.addView(key("🌐", 1.0f, th.fn) { switchLang() })
+        b.addView(key("অABC", 1.15f, th.fn) { mode = lastMode; build() })
+        b.addView(key(if (symPage == 0) "১/২" else "২/২", 1.1f, th.accent) { symPage = 1 - symPage; build() })
+        b.addView(key("◀", 0.8f, th.fn) { moveCursor(true) })
+        b.addView(key("space", 2.3f) { space() })
+        b.addView(key("▶", 0.8f, th.fn) { moveCursor(false) })
+        b.addView(backspaceKey(1.3f))
+        b.addView(key("↵", 1.2f, th.fn) { enter() })
         keysBox.addView(b)
     }
 
     private fun bottomRow(): LinearLayout {
         val bn = mode == M_BN
         val b = row()
-        b.addView(key(if (bn) "১২৩" else "123", 1.0f, th.fn) { mode = M_NUM; build() })
-        b.addView(key("😊", 0.85f, th.fn, ts = 19f) {
-            panel = if (panel == P_EMOJI) P_NONE else P_EMOJI; build()
-        })
-        if (bn) b.addView(key("ঁ", 0.7f, th.fn) { avroRaw("^") })
-        b.addView(spaceBar(if (bn) 2.7f else 4.4f))
-        if (bn) b.addView(key("্", 0.7f, th.fn) { avroRaw(",,") })
-        b.addView(key(if (bn) "।" else ".", 0.8f) { punct(if (bn) "।" else ".") })
-        b.addView(key("?", 0.8f) { punct("?") })
-        b.addView(key("!", 0.8f) { punct("!") })
-        b.addView(key("", 1.2f, th.fn, glyph = GLYPH_ENTER) { enter() })
+        b.addView(key("🌐", 1.0f, th.fn) { switchLang() })
+        b.addView(key(if (bn) "১২৩" else "123", 1.15f, th.fn) { mode = M_NUM; build() })
+        b.addView(key("◀", 0.8f, th.fn) { moveCursor(true) })
+        b.addView(key(spaceLabel(), 2.4f) { space() })
+        b.addView(key("▶", 0.8f, th.fn) { moveCursor(false) })
+        b.addView(key(if (bn) "।" else ".", 0.85f) { punct(if (bn) "।" else ".") })
+        b.addView(key("?", 0.75f) { punct("?") })
+        b.addView(key("!", 0.75f) { punct("!") })
+        if (bn) {
+            // one press each: হ + ঁ = হ্যাঁ, and ্ joins any two consonants
+            b.addView(key("ঁ", 0.75f, th.fn) { avroRaw("^") })
+            b.addView(key("্", 0.75f, th.fn) { avroRaw(",,") })
+        }
+        b.addView(key("↵", 1.0f, th.fn) { enter() })
         return b
     }
 
@@ -794,6 +654,10 @@ class KeyboardService : InputMethodService() {
     }
 
     /* --------------------------------------------------------------- typing */
+
+    private fun label(c: Char): String =
+        if (mode == M_BN) (if (shift) c.uppercase() else "$c\n${HINT[c]}")
+        else (if (shift) c.uppercase() else c.toString())
 
     private fun shouldAutoCap(): Boolean {
         val b = currentInputConnection?.getTextBeforeCursor(2, 0)?.toString() ?: return true
@@ -1067,10 +931,6 @@ class KeyboardService : InputMethodService() {
             else -> if (mode == M_NUM || mode == M_SYM) lastMode else mode
         }
         shift = false
-        // never let a half-typed word leak out of the previous field into this one
-        avro.setLength(0)
-        ko.clear()
-        cjReset()
         updateStatus()
     }
 
