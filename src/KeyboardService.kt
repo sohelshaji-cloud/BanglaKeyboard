@@ -540,18 +540,6 @@ class KeyboardService : InputMethodService() {
             }
             keysBox.addView(r)
         }
-        // The signs that no longer sit on the main row live here, one tap from ১২৩.
-        // শ and ষ are here too, so nobody has to work out the Shift trick.
-        val s1 = row()
-        s1.addView(key("?", 1f, th.fn) { flush(); commit("?") })
-        s1.addView(key("!", 1f, th.fn) { flush(); commit("!") })
-        s1.addView(key("ঁ", 1f, th.fn) { flush(); commit("ঁ") })
-        s1.addView(key("্", 1f, th.fn) { flush(); commit("\u09CD") })
-        s1.addView(key("শ", 1f, th.fn) { flush(); commit("শ") })
-        s1.addView(key("ষ", 1f, th.fn) { flush(); commit("ষ") })
-        s1.addView(key("।", 1f, th.fn) { flush(); commit("।") })
-        s1.addView(key("৳", 1f, th.fn) { flush(); commit("৳") })
-        keysBox.addView(s1)
         val b = row()
         b.addView(key("🌐", 1.1f, th.fn) { switchLang() })
         b.addView(key("ABC", 1.3f, th.fn) { mode = lastMode; build() })
@@ -571,6 +559,15 @@ class KeyboardService : InputMethodService() {
             s.forEach { c -> r.addView(key(c.toString()) { flush(); commit(c.toString()) }) }
             keysBox.addView(r)
         }
+        // Bengali signs live on the symbol pages (ALT) — the ১২৩ page stays numbers only.
+        val s1 = row()
+        s1.addView(key("ঁ", 1f, th.fn) { flush(); commit("ঁ") })
+        s1.addView(key("্", 1f, th.fn) { flush(); commit("\u09CD") })
+        s1.addView(key("শ", 1f, th.fn) { flush(); commit("শ") })
+        s1.addView(key("ষ", 1f, th.fn) { flush(); commit("ষ") })
+        s1.addView(key("।", 1f, th.fn) { flush(); commit("।") })
+        s1.addView(key("৳", 1f, th.fn) { flush(); commit("৳") })
+        keysBox.addView(s1)
         val b = row()
         b.addView(key("🌐", 1.0f, th.fn) { switchLang() })
         b.addView(key("ABC", 1.15f, th.fn) { mode = lastMode; build() })
@@ -665,9 +662,11 @@ class KeyboardService : InputMethodService() {
 
     /* --------------------------------------------------------------- typing */
 
-    private fun label(c: Char): String =
-        if (mode == M_BN) (if (shift) c.uppercase() else "$c\n${HINT[c]}")
-        else (if (shift) c.uppercase() else c.toString())
+    private fun label(c: Char): String {
+        // Avro keys stay plain English unless the user asks for the Bengali hint.
+        if (shift) return c.uppercase()
+        return if (mode == M_BN && prefs.bnHint) "$c\n${HINT[c]}" else c.toString()
+    }
 
     private fun shouldAutoCap(): Boolean {
         val b = currentInputConnection?.getTextBeforeCursor(2, 0)?.toString() ?: return true

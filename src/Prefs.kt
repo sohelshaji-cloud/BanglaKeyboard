@@ -54,6 +54,11 @@ class Prefs(ctx: Context) {
         get() = sp.getString("model", "gemini-2.5-flash") ?: "gemini-2.5-flash"
         set(v) { sp.edit().putString("model", v).apply() }
 
+    /** Show the Bengali letter under each Latin key in the Bangla (Avro) keyboard. */
+    var bnHint: Boolean
+        get() = sp.getBoolean("bnhint", false)
+        set(v) { sp.edit().putBoolean("bnhint", v).apply() }
+
     /** Korean layout: 0 = 두벌식 (Dubeolsik), 1 = 세벌식 390, 2 = 천지인. */
     var koLayout: Int
         get() = sp.getInt("kolayout", 0)

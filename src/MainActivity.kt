@@ -182,9 +182,9 @@ class MainActivity : Activity() {
 
 বাংলা (অভ্র): ইংরেজি অক্ষরে লিখুন, বাংলা হবে।
    যেমন  ami → আমি,  bangla → বাংলা
-   ঁ  ্  শ  ষ  ?  !  — ১২৩ পাতায় (নিচের বাম দিকের ১২৩ কী)।
-     • ষ এক চাপেই: ১২৩ → ষ   (অভ্র নিয়মে: শিফট + s + h = Sh)
-     • হ্যাঁ = h + y + a  (তারপর ১২৩ পাতার ঁ)
+   ঁ  ্  শ  ষ  ।  ৳  — ১২৩ পাতা → ALT (সিম্বল পাতা)।
+     • ষ: শিফট চেপে s, তারপর h  (Sh) — অথবা সিম্বল পাতার ষ কী
+     • হ্যাঁ = h + y + a,  তারপর ঁ
      • ক্ষ = k k h
      • ধন্যবাদ = dhonyobad
    মনে রাখুন: ছোট o = অ (ভাল), বড় O = ও (ভালো)।
@@ -302,6 +302,7 @@ class MainActivity : Activity() {
         check("কী চাপলে কম্পন", { prefs.vibrate }, { prefs.vibrate = it })
         check("দাঁড়ি / কমার পরে অটো-স্পেস", { prefs.autoSpace }, { prefs.autoSpace = it })
         check("সংখ্যা সারিতে বাংলা সংখ্যা দেখাও (১২৩)", { prefs.banglaDigits }, { prefs.banglaDigits = it })
+        check("অভ্র কী-এর নিচে বাংলা অক্ষর দেখাও (s → স)", { prefs.bnHint }, { prefs.bnHint = it })
         check("নাম্বার কিবোর্ডে বাংলা সংখ্যা (০১২)", { prefs.numBangla }, { prefs.numBangla = it })
         check("কোরিয়ান কী-তে ইংরেজি অক্ষরও দেখাও (q ㅂ)", { prefs.koLatin }, { prefs.koLatin = it })
 
