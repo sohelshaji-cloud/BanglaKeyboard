@@ -20,6 +20,8 @@ import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ListView
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Spinner
@@ -354,15 +356,25 @@ class MainActivity : Activity() {
         check("নাম্বার কিবোর্ডে বাংলা সংখ্যা (012 → ০১২)", { prefs.numBangla }, { prefs.numBangla = it })
         check("অভ্র কী-এর নিচে বাংলা অক্ষর দেখাও (s → স)", { prefs.bnHint }, { prefs.bnHint = it })
 
-        val ksp = Spinner(this)
-        ksp.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
-            listOf("두벌식 (ডুবলসিক) — স্ট্যান্ডার্ড", "세벌식 390 (থ্রি-সেট)", "천지인 (চনজি-ইন) — ৩ কলাম"))
-        ksp.setSelection(prefs.koLayout.coerceIn(0, 2))
-        ksp.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) { prefs.koLayout = pos }
-            override fun onNothingSelected(p: AdapterView<*>?) {}
+        // Korean layout — tappable rows instead of a Spinner: a Spinner nested in a
+        // ScrollView swallows taps on some devices, which reads as "the option does nothing".
+        head("🇰🇷 কোরিয়ান কিবোর্ডের ধরন")
+        val koNames = listOf(
+            "두벌식 (ডুবলসিক) — স্ট্যান্ডার্ড",
+            "세벌식 390 (থ্রি-সেট)",
+            "천지인 (চনজি-ইন) — ৪ কলাম ফোন প্যাড")
+        val rg = RadioGroup(this)
+        rg.orientation = RadioGroup.VERTICAL
+        koNames.forEachIndexed { i, n ->
+            val rb = RadioButton(this)
+            rb.id = 9000 + i
+            rb.text = n
+            rb.isChecked = prefs.koLayout == i
+            rb.setOnClickListener { prefs.koLayout = i }
+            rg.addView(rb)
         }
-        col.addView(ksp)
+        col.addView(rg)
+        note("বদলানোর পর কিবোর্ড বন্ধ করে আবার খুললে নতুন লেআউট দেখবেন।")
         check("কোরিয়ান কী-তে ইংরেজি অক্ষরও দেখাও (q ㅂ)", { prefs.koLatin }, { prefs.koLatin = it })
 
         // ── টাইপিং ──────────────────────────────────────────────

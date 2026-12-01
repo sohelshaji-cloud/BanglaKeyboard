@@ -349,6 +349,8 @@ class KeyboardService : InputMethodService() {
         val f = FrameLayout(this)
         f.layoutParams = lp
         f.background = keyBg(bg, stroke, hh / 2)
+        // The inner label must NOT be clickable, or it swallows the tap and the key goes dead.
+        tv.isClickable = false
         f.addView(tv, FrameLayout.LayoutParams(-1, -1))
         val badge = TextView(this)
         badge.text = sub
