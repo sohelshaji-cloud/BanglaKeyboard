@@ -1125,7 +1125,7 @@ class KeyboardService : InputMethodService() {
         flush()
         panel = P_NONE
         micOn = true
-        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        if (::rootView.isInitialized) rootView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         sr = SpeechRecognizer.createSpeechRecognizer(this)
         sr?.setRecognitionListener(listener)
         listen()
