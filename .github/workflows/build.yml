@@ -1,0 +1,42 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+      - name: Run unit tests
+        run: gradle testDebugUnitTest --no-daemon
+      - name: Build debug APK
+        run: gradle assembleDebug --no-daemon
+      - name: Read version name
+        id: ver
+        run: echo "v=$(grep -oP 'versionName = \"\K[^\"]+' build.gradle.kts)" >> "$GITHUB_OUTPUT"
+      - name: Rename APK
+        run: cp build/outputs/apk/debug/*.apk BanglaKeyboard.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BanglaKeyboard-apk
+          path: build/outputs/apk/debug/*.apk
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.v }}
+          name: বাংলা কিবোর্ড v${{ steps.ver.outputs.v }}
+          body: |
+            বাংলা কিবোর্ড — অভ্র ফোনেটিক + English + 한국어, ভয়েস টাইপিং সহ।
+            ফোনে BanglaKeyboard.apk ডাউনলোড করে ইনস্টল করুন।
+          files: BanglaKeyboard.apk
