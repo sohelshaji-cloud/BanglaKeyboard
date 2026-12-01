@@ -152,7 +152,7 @@ object Cheonjiin {
         'ㅅ' to "ㅅㅎ", 'ㅈ' to "ㅈㅊ", 'ㅇ' to "ㅇㅁ")
 
     val CON_ROWS = listOf(
-        listOf('ㄱ', 'ㄴ', 'ㄷ'), listOf('ㅂ', 'ㅅ', 'ㅈ'), listOf('ㅇ'))
+        listOf('ㄱ', 'ㄴ', 'ㄷ'), listOf('ㅂ', 'ㅅ', 'ㅈ'))
 
     val VOWEL_KEYS = listOf('ㅣ', 'ㆍ', 'ㅡ')
 

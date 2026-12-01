@@ -322,7 +322,8 @@ class KeyboardService : InputMethodService() {
     }
 
     private fun key(label: String, w: Float = 1f, bg: Int = th.key, h: Int = 0, ts: Float = 0f,
-                    stroke: Int = 0, hold: (() -> Unit)? = null, tap: () -> Unit): View {
+                    stroke: Int = 0, hold: (() -> Unit)? = null, sub: String = "",
+                    tap: () -> Unit): View {
         val tv = TextView(this)
         tv.text = label
         tv.setPadding(0, 0, 0, 0)
@@ -331,15 +332,36 @@ class KeyboardService : InputMethodService() {
         // A two-line label (Latin over Bengali, e.g. "1\n১") gets clipped once the keys
         // are small, so step the face down whenever the label wraps.
         style(tv, if (label.contains('\n')) (base * 0.72f).coerceAtLeast(8f) else base, Gravity.CENTER)
-        tv.background = keyBg(bg, stroke, hh / 2)
         val g = keyGap()
         val lp = LinearLayout.LayoutParams(0, dp(hh), w)
         lp.setMargins(dp(g), dp(g), dp(g), dp(g))
-        tv.layoutParams = lp
-        tv.setOnClickListener { tap(); feedback(tv) }
+
+        if (sub.isEmpty()) {
+            tv.background = keyBg(bg, stroke, hh / 2)
+            tv.layoutParams = lp
+            tv.setOnClickListener { tap(); feedback(tv) }
+            val hd = hold
+            if (hd != null) tv.setOnLongClickListener { hd(); feedback(tv); true }
+            return tv
+        }
+
+        // A phone-pad number in the top-right corner — the 천지인 keypad is numbered 1-9, 0.
+        val f = FrameLayout(this)
+        f.layoutParams = lp
+        f.background = keyBg(bg, stroke, hh / 2)
+        f.addView(tv, FrameLayout.LayoutParams(-1, -1))
+        val badge = TextView(this)
+        badge.text = sub
+        badge.gravity = Gravity.TOP or Gravity.END
+        badge.setTextColor(th.sub)
+        badge.textSize = (hh * 0.20f).coerceIn(7f, 13f)
+        badge.includeFontPadding = false
+        badge.setPadding(0, dp(2), dp(6), 0)
+        f.addView(badge, FrameLayout.LayoutParams(-1, -1))
+        f.setOnClickListener { tap(); feedback(f) }
         val hd = hold
-        if (hd != null) tv.setOnLongClickListener { hd(); feedback(tv); true }
-        return tv
+        if (hd != null) f.setOnLongClickListener { hd(); feedback(f); true }
+        return f
     }
 
     /** Full-width row (used in the pin / emoji panels). */
@@ -528,25 +550,37 @@ class KeyboardService : InputMethodService() {
         keysBox.addView(bottomRow())
     }
 
-    /** 천지인 — the classic phone pad: ㅣ ㆍ ㅡ on top, then the seven consonant keys. */
+    /** 천지인 — the classic 4-column phone pad, keypad numbers 1-9, 0 in the corner. */
     private fun buildKoCheonjiin() {
-        val r0 = row()
-        Cheonjiin.VOWEL_KEYS.forEach { v ->
-            r0.addView(key("$v", 1f, th.accent, prefs.keyHeight) { koCjVowel(v) })
+        val k = prefs.keyHeight
+        // 1 2 3 — the three vowel strokes, then backspace.
+        val r1 = row()
+        Cheonjiin.VOWEL_KEYS.forEachIndexed { i, v ->
+            r1.addView(key("$v", 1f, th.accent, k, sub = "${i + 1}") { koCjVowel(v) })
         }
-        keysBox.addView(r0)
-        Cheonjiin.CON_ROWS.forEach { cs ->
+        r1.addView(backspaceKey(1f))
+        keysBox.addView(r1)
+        // 4 5 6 / 7 8 9 — the consonant pairs, with enter and the punctuation key on the right.
+        Cheonjiin.CON_ROWS.forEachIndexed { ri, cs ->
             val r = row()
-            if (cs.size == 1) r.addView(spacer(1f))
-            cs.forEach { c ->
-                val cyc = Cheonjiin.CON[c]!!
-                // One line, like the keypad this is modelled on: ㄱㅋㄲ, ㄴㄹ, ㄷㅌ, …
-                r.addView(key("$c${cyc.substring(1)}", 1f, th.key, prefs.keyHeight) { koCjCon(c) })
+            cs.forEachIndexed { ci, c ->
+                r.addView(key(Cheonjiin.CON[c]!!, 1f, th.key, k, sub = "${4 + ri * 3 + ci}") { koCjCon(c) })
             }
-            if (cs.size == 1) r.addView(spacer(1f))
+            if (ri == 0) {
+                r.addView(key("↵", 1f, th.fn, k) { enter() })
+            } else {
+                r.addView(key(".,?!", 1f, th.fn, k, ts = 13f) { symPage = 0; mode = M_SYM; build() })
+            }
             keysBox.addView(r)
         }
-        keysBox.addView(bottomRow())
+        // 0 — ㅇㅁ, then the bottom row.
+        val r4 = row()
+        r4.addView(key("!#1", 1f, th.fn, k) { mode = M_NUM; build() })
+        r4.addView(key("🌐", 1f, th.accent, k, ts = 16f) { switchLang() })
+        r4.addView(key(Cheonjiin.CON['ㅇ']!!, 1f, th.key, k, sub = "0") { koCjCon('ㅇ') })
+        r4.addView(key("space", 2f, spaceTint(), k) { space() })
+        r4.addView(key(",", 1f, th.fn, k) { punct(",") })
+        keysBox.addView(r4)
     }
 
     /** An invisible key-width gap (keeps the 천지인 ㅇ row centred). */
