@@ -7,11 +7,12 @@ class Prefs(ctx: Context) {
     private val sp = ctx.getSharedPreferences("p", Context.MODE_PRIVATE)
 
     init {
-        // v4.3 made the whole keyboard smaller — carry anyone still on the old
-        // default key height down with it, but never override a size they chose.
-        if (!sp.getBoolean("size48", false)) {
-            if (sp.getInt("keyH", 56) == 56) sp.edit().putInt("keyH", 48).apply()
-            sp.edit().putBoolean("size48", true).apply()
+        // The keyboard has been shrunk twice. Anyone still sitting on an older default
+        // comes along; a size the user chose himself is never touched.
+        if (!sp.getBoolean("size44", false)) {
+            val v = sp.getInt("keyH", 0)
+            if (v == 0 || v == 56 || v == 48) sp.edit().putInt("keyH", 44).apply()
+            sp.edit().putBoolean("size44", true).apply()
         }
     }
 
@@ -20,7 +21,7 @@ class Prefs(ctx: Context) {
         set(v) { sp.edit().putInt("theme", v).apply() }
 
     var keyHeight: Int
-        get() = sp.getInt("keyH", 48)
+        get() = sp.getInt("keyH", 44)
         set(v) { sp.edit().putInt("keyH", v).apply() }
 
     var sound: Boolean
