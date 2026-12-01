@@ -221,12 +221,18 @@ class KeyboardService : InputMethodService() {
     private fun buildTop() {
         topBar.removeAllViews()
         status = TextView(this)
-        style(status, 14f, Gravity.CENTER_VERTICAL or Gravity.START)
-        status.isClickable = false
-        status.setPadding(dp(12), 0, dp(8), 0)
+        style(status, 14f, Gravity.CENTER_VERTICAL or Gravity.CENTER)
+        status.setPadding(dp(10), 0, dp(10), 0)
         status.isSingleLine = true
-        status.text = NAMES[mode]
-        topBar.addView(status, LinearLayout.LayoutParams(0, dp(46), 1f))
+        // Tap the language name in the toolbar to switch language — always visible, top left.
+        status.text = "🌐 " + NAMES[mode]
+        status.background = round(th.key, dp(10))
+        status.isClickable = true
+        status.isFocusable = false
+        status.setOnClickListener { switchLang() }
+        val slp = LinearLayout.LayoutParams(0, dp(40), 1f)
+        slp.setMargins(dp(6), dp(4), dp(6), dp(4))
+        topBar.addView(status, slp)
         topBar.addView(key("📌", 1f, th.fn, 46, 19f) { panel = if (panel == P_PIN) P_NONE else P_PIN; build() })
         topBar.addView(key("😊", 1f, th.fn, 46, 19f) { panel = if (panel == P_EMOJI) P_NONE else P_EMOJI; build() })
         topBar.addView(key("⚙", 1f, th.fn, 46, 19f) { openSettings() })
