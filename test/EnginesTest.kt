@@ -10,7 +10,7 @@ class EnginesTest {
         assertEquals("আমি", Avro.convert("ami"))
         assertEquals("বাংলা", Avro.convert("bangla"))
         assertEquals("কি", Avro.convert("ki"))
-        assertEquals("কথা", Avro.convert("ktha"))
+        assertEquals("কথা", Avro.convert("kotha"))
     }
 
     @Test
@@ -41,8 +41,8 @@ class EnginesTest {
         assertEquals("가", Hangul.compose(cur))
         assertEquals("", Hangul.feed(cur, 'ㄱ'))
         assertEquals("각", Hangul.compose(cur))
-        // a vowel arriving after a tail pushes the tail out as a new syllable
-        assertEquals("각", Hangul.feed(cur, 'ㅏ'))
+        // a vowel arriving after a tail pushes the tail out into the next syllable
+        assertEquals("가", Hangul.feed(cur, 'ㅏ'))
         assertEquals("가", Hangul.compose(cur))
     }
 }
