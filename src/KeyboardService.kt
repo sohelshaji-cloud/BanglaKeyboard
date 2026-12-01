@@ -528,12 +528,11 @@ class KeyboardService : InputMethodService() {
         keysBox.addView(bottomRow())
     }
 
-    /** 천지인 — three columns: ㅣ ㆍ ㅡ on top, then the consonant keys. */
+    /** 천지인 — the classic phone pad: ㅣ ㆍ ㅡ on top, then the seven consonant keys. */
     private fun buildKoCheonjiin() {
-        keysBox.addView(digitRow())
         val r0 = row()
         Cheonjiin.VOWEL_KEYS.forEach { v ->
-            r0.addView(key("$v", 1f, th.accent, prefs.keyHeight + 8) { koCjVowel(v) })
+            r0.addView(key("$v", 1f, th.accent, prefs.keyHeight) { koCjVowel(v) })
         }
         keysBox.addView(r0)
         Cheonjiin.CON_ROWS.forEach { cs ->
@@ -541,7 +540,8 @@ class KeyboardService : InputMethodService() {
             if (cs.size == 1) r.addView(spacer(1f))
             cs.forEach { c ->
                 val cyc = Cheonjiin.CON[c]!!
-                r.addView(key("$c\n${cyc.substring(1)}", 1f, th.key, prefs.keyHeight + 4) { koCjCon(c) })
+                // One line, like the keypad this is modelled on: ㄱㅋㄲ, ㄴㄹ, ㄷㅌ, …
+                r.addView(key("$c${cyc.substring(1)}", 1f, th.key, prefs.keyHeight) { koCjCon(c) })
             }
             if (cs.size == 1) r.addView(spacer(1f))
             keysBox.addView(r)
@@ -563,7 +563,7 @@ class KeyboardService : InputMethodService() {
         val r = row()
         // One digit per key. The Latin hint is opt-in — two lines on a small key is unreadable.
         val twoLine = mode == M_BN && prefs.banglaDigits && prefs.numLatinHint
-        val h = if (prefs.numRowHeight > 0) prefs.numRowHeight else prefs.keyHeight + (if (twoLine) 8 else 4)
+        val h = if (prefs.numRowHeight > 0) prefs.numRowHeight else prefs.keyHeight + (if (twoLine) 8 else 0)
         "1234567890".forEach { d ->
             val lb = when {
                 mode != M_BN || !prefs.banglaDigits -> "$d"
@@ -580,7 +580,7 @@ class KeyboardService : InputMethodService() {
     private fun buildNum() {
         // One digit per key, so the face stays readable at any size.
         val twoLine = prefs.numBangla && prefs.numLatinHint
-        val h = prefs.keyHeight + (if (twoLine) 6 else 2)
+        val h = if (prefs.numRowHeight > 0) prefs.numRowHeight else prefs.keyHeight + (if (twoLine) 6 else 0)
         listOf("123-", "456+", "789*", ".0/").forEach { s ->
             val r = row()
             s.forEach { c ->
@@ -599,7 +599,7 @@ class KeyboardService : InputMethodService() {
         }
         val b = row()
         b.addView(key("ABC", 1.4f, th.fn) { mode = lastMode; build() })
-        b.addView(key("০১২/123", 1.5f, th.fn, ts = 15f) { prefs.numBangla = !prefs.numBangla; build() })
+        b.addView(key(if (prefs.numBangla) "০১২" else "123", 1.5f, th.fn) { prefs.numBangla = !prefs.numBangla; build() })
         b.addView(key("space", 3.0f, spaceTint()) { space() })
         b.addView(backspaceKey(1.4f))
         b.addView(key("↵", 1.4f, th.fn) { enter() })
