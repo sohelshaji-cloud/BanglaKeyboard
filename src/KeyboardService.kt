@@ -176,14 +176,22 @@ class KeyboardService : InputMethodService() {
     }
 
     /** Rounded key with a soft "pressed" state instead of the default old button look. */
-    private fun keyBg(color: Int, stroke: Int = 0): Drawable {
-        val normal = round(color, 12, stroke)
-        val pressed = round(blend(color, 0xFFFFFFFF.toInt(), 0.24f), 12, stroke)
+    private fun keyBg(color: Int, stroke: Int = 0, radius: Int = 12): Drawable {
+        val normal = round(color, radius, stroke)
+        val pressed = round(blend(color, 0xFFFFFFFF.toInt(), 0.24f), radius, stroke)
         return StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_pressed), pressed)
             addState(intArrayOf(), normal)
         }
     }
+
+    /** The spacebar carries a whisper of the accent colour — it is the centrepiece. */
+    private fun spaceTint() = blend(th.key, th.accent, 0.16f)
+
+    /** A soft top-to-bottom wash instead of one flat colour. */
+    private fun bgDrawable(): Drawable = GradientDrawable(
+        GradientDrawable.Orientation.TOP_BOTTOM,
+        intArrayOf(th.bg, blend(th.bg, th.key, 0.55f)))
 
     private fun style(tv: TextView, size: Float, gravity: Int) {
         tv.gravity = gravity
@@ -201,13 +209,18 @@ class KeyboardService : InputMethodService() {
         th = Themes.get(prefs.theme)
         rootView = LinearLayout(this)
         rootView.orientation = LinearLayout.VERTICAL
-        rootView.setBackgroundColor(th.bg)
+        rootView.setBackground(bgDrawable())
         rootView.setPadding(dp(5), dp(5), dp(5), dp(7))
 
         topBar = LinearLayout(this)
         topBar.orientation = LinearLayout.HORIZONTAL
         topBar.gravity = Gravity.CENTER_VERTICAL
         rootView.addView(topBar)
+
+        // a hairline of accent under the toolbar — the keyboard's signature
+        val line = View(this)
+        line.setBackgroundColor(blend(th.bg, th.accent, 0.5f))
+        rootView.addView(line, LinearLayout.LayoutParams(-1, dp(1)))
 
         keysBox = LinearLayout(this)
         keysBox.orientation = LinearLayout.VERTICAL
@@ -225,12 +238,13 @@ class KeyboardService : InputMethodService() {
         status.setPadding(dp(6), 0, dp(6), 0)
         status.isSingleLine = true
         status.text = NAMES[mode]
+        status.setTextColor(th.accent)
         status.isClickable = false
-        val slp = LinearLayout.LayoutParams(0, dp(34), 1.5f)
+        val slp = LinearLayout.LayoutParams(0, dp(32), 1.5f)
         slp.setMargins(dp(3), dp(3), dp(3), dp(3))
         topBar.addView(status, slp)
         // ALT lives up here — the symbol pages are one tap away from any layout.
-        topBar.addView(key("ALT", 1.2f, if (mode == M_SYM) th.accent else th.fn, 34, 14f) {
+        topBar.addView(key("ALT", 1.2f, if (mode == M_SYM) th.accent else th.fn, 32, 14f) {
             if (mode == M_SYM) {
                 mode = lastMode; build()
             } else {
@@ -241,18 +255,18 @@ class KeyboardService : InputMethodService() {
         })
         // the speech button sits in the middle of the toolbar
         topBar.addView(micKey())
-        topBar.addView(key("📌", 0.9f, th.fn, 34, 16f) { panel = if (panel == P_PIN) P_NONE else P_PIN; build() })
-        topBar.addView(key("😊", 0.9f, th.fn, 34, 16f) { panel = if (panel == P_EMOJI) P_NONE else P_EMOJI; build() })
-        topBar.addView(key("⚙", 0.9f, th.fn, 34, 16f) { openSettings() })
+        topBar.addView(key("📌", 0.9f, th.fn, 32, 16f) { panel = if (panel == P_PIN) P_NONE else P_PIN; build() })
+        topBar.addView(key("😊", 0.9f, th.fn, 32, 16f) { panel = if (panel == P_EMOJI) P_NONE else P_EMOJI; build() })
+        topBar.addView(key("⚙", 0.9f, th.fn, 32, 16f) { openSettings() })
     }
 
     /** The mic key — a drawn microphone like the voice buttons in AI apps, red while listening. */
     private fun micKey(): View {
         val f = FrameLayout(this)
-        val lp = LinearLayout.LayoutParams(0, dp(34), 1.1f)
+        val lp = LinearLayout.LayoutParams(0, dp(32), 1.1f)
         lp.setMargins(dp(3), dp(3), dp(3), dp(3))
         f.layoutParams = lp
-        f.background = keyBg(th.key, if (micOn) MIC_ON else 0)
+        f.background = keyBg(th.key, if (micOn) MIC_ON else 0, 16)
         f.isClickable = true
         val icon = MicIcon(this)
         icon.listening = micOn
@@ -292,7 +306,7 @@ class KeyboardService : InputMethodService() {
 
     private fun applyTheme() {
         if (!::rootView.isInitialized) return
-        rootView.setBackgroundColor(th.bg)
+        rootView.setBackground(bgDrawable())
         buildTop()
         build()
     }
@@ -313,7 +327,7 @@ class KeyboardService : InputMethodService() {
         // A two-line label (Latin over Bengali, e.g. "1\n১") gets clipped once the keys
         // are small, so step the face down whenever the label wraps.
         style(tv, if (label.contains('\n')) (base * 0.80f).coerceAtLeast(9f) else base, Gravity.CENTER)
-        tv.background = keyBg(bg, stroke)
+        tv.background = keyBg(bg, stroke, hh / 2)
         val lp = LinearLayout.LayoutParams(0, dp(hh), w)
         lp.setMargins(dp(2), dp(3), dp(2), dp(3))
         tv.layoutParams = lp
@@ -360,7 +374,7 @@ class KeyboardService : InputMethodService() {
         tv.setPadding(0, 0, 0, 0)
         val hh = prefs.keyHeight
         style(tv, (hh * 0.30f).coerceIn(12f, 27f), Gravity.CENTER)
-        tv.background = keyBg(th.fn)
+        tv.background = keyBg(th.fn, 0, hh / 2)
         val lp = LinearLayout.LayoutParams(0, dp(hh), w)
         lp.setMargins(dp(2), dp(3), dp(2), dp(3))
         tv.layoutParams = lp
@@ -567,7 +581,7 @@ class KeyboardService : InputMethodService() {
         b.addView(key("ABC", 1.3f, th.fn) { mode = lastMode; build() })
         b.addView(key("০১২/123", 1.3f, th.fn, ts = 15f) { prefs.numBangla = !prefs.numBangla; build() })
         b.addView(key("◀", 0.8f, th.fn) { moveCursor(true) })
-        b.addView(key("space", 2.0f) { space() })
+        b.addView(key("space", 2.0f, spaceTint()) { space() })
         b.addView(key("▶", 0.8f, th.fn) { moveCursor(false) })
         b.addView(backspaceKey(1.3f))
         b.addView(key("↵", 1.2f, th.fn) { enter() })
@@ -596,7 +610,7 @@ class KeyboardService : InputMethodService() {
             symPage = 1 - symPage; build()
         })
         b.addView(key("◀", 0.8f, th.fn) { moveCursor(true) })
-        b.addView(key("space", 2.0f) { space() })
+        b.addView(key("space", 2.0f, spaceTint()) { space() })
         b.addView(key("▶", 0.8f, th.fn) { moveCursor(false) })
         b.addView(backspaceKey(1.3f))
         b.addView(key("↵", 1.2f, th.fn) { enter() })
@@ -612,7 +626,7 @@ class KeyboardService : InputMethodService() {
         b.addView(key(if (bn) "১২৩" else "123", 1.0f, th.fn) { mode = M_NUM; build() })
         b.addView(key(",", 0.8f) { punct(",") })
         b.addView(key(if (bn) "।" else ".", 0.8f, hold = { punct("?") }) { punct(if (bn) "।" else ".") })
-        b.addView(key(spaceLabel(), 3.0f, hold = { switchLang() }) { space() })
+        b.addView(key(spaceLabel(), 3.0f, spaceTint(), hold = { switchLang() }) { space() })
         b.addView(key("?", 1.1f) { punct("?") })
         b.addView(key("!", 1.1f) { punct("!") })
         b.addView(key("↵", 1.2f, th.fn) { enter() })

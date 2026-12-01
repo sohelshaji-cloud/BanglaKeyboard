@@ -31,5 +31,19 @@ object Themes {
             0xFFF0A93B.toInt(), 0xFFF6EEDD.toInt(), 0xFFB8A279.toInt())
     )
 
-    fun get(i: Int) = list[i.coerceIn(0, list.size - 1)]
+    fun get(i: Int): KTheme {
+        val t = list[i.coerceIn(0, list.size - 1)]
+        // Function keys carry a hint of the accent colour — the keyboard's signature look.
+        return t.copy(fn = blend(t.fn, t.accent, 0.20f))
+    }
+
+    /** Mix two ARGB colours; f = 0 keeps a, f = 1 gives b. */
+    private fun blend(a: Int, b: Int, f: Float): Int {
+        fun ch(s: Int): Int {
+            val av = (a shr s) and 0xFF
+            val bv = (b shr s) and 0xFF
+            return (av + (bv - av) * f).toInt().coerceIn(0, 255)
+        }
+        return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+    }
 }
