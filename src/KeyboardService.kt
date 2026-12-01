@@ -611,7 +611,7 @@ class KeyboardService : InputMethodService() {
             s.forEach { c ->
                 val j = KO[c]!!
                 val out = if (shift) (KOS[c] ?: j) else j
-                r.addView(key(out, sub = if (prefs.koLatin) c.toString() else "") { koKey(out) })
+                r.addView(key(out.toString(), sub = if (prefs.koLatin) c.toString() else "") { koKey(out) })
             }
             if (i == 2) r.addView(backspaceKey(1.6f))
             keysBox.addView(r)
@@ -624,7 +624,7 @@ class KeyboardService : InputMethodService() {
         val r0 = row()
         Sebeol.DIGITS.forEach { d ->
             val dj = Sebeol.DIGIT[d]!!
-            r0.addView(key(dj, 1f, th.key, sub = if (prefs.koLatin) d.toString() else "") { koKey(dj) })
+            r0.addView(key(dj.toString(), 1f, th.key, sub = if (prefs.koLatin) d.toString() else "") { koKey(dj) })
         }
         keysBox.addView(r0)
         Sebeol.ROWS.forEachIndexed { i, s ->
@@ -635,7 +635,7 @@ class KeyboardService : InputMethodService() {
             s.forEach { c ->
                 val base = Sebeol.BASE[c]!!
                 val j = if (koShift) (Sebeol.SHIFT[c] ?: base) else base
-                r.addView(key(j, sub = if (prefs.koLatin) c.toString() else "") { koKey(j) })
+                r.addView(key(j.toString(), sub = if (prefs.koLatin) c.toString() else "") { koKey(j) })
             }
             if (i == 2) r.addView(backspaceKey(1.6f))
             keysBox.addView(r)
