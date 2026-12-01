@@ -203,10 +203,17 @@ class MainActivity : Activity() {
 
 😊 — ইমোজি।   📌 — পিন করা লেখা।   ⚙ — সেটিংস।
 
-🎤 (উপরে ডান পাশে) — ভয়েস টাইপিং;
-   বলার সাথে সাথেই লেখা উঠতে থাকবে।
+🎤 (উপরে ডান পাশে) — ভয়েস টাইপিং; AI অ্যাপের মতো মাইক আইকন,
+   শোনার সময় লাল হয়ে যায়। বলার সাথে সাথেই লেখা উঠতে থাকবে।
+
+সব কিবোর্ডেই নিচের সারিতে আছে —  ।  ?  !  (প্রশ্নবোধক ও বিস্ময়চিহ্ন)।
+
+প্রতীক কিবোর্ডে ২টি পাতা — "১/২" / "২/২" চেপে বদলান (৬০+ চিহ্ন)।
 
 সংখ্যা সারির কী চেপে ধরে রাখলে চিহ্ন (! @ # …) বসবে।
+
+⚙ সেটিংসে: থিম, বাটনের আকার, কোরিয়ান লেআউট (두벌식 / 세벌식 390 / 천지인),
+   কোরিয়ান কী-তে ইংরেজি অক্ষর দেখানো/লুকানো।
         """.trimIndent()
         AlertDialog.Builder(this).setTitle("ব্যবহার নির্দেশিকা").setMessage(msg)
             .setPositiveButton("বুঝেছি", null).show()
@@ -285,6 +292,7 @@ class MainActivity : Activity() {
         check("দাঁড়ি / কমার পরে অটো-স্পেস", { prefs.autoSpace }, { prefs.autoSpace = it })
         check("সংখ্যা সারিতে বাংলা সংখ্যা দেখাও (১২৩)", { prefs.banglaDigits }, { prefs.banglaDigits = it })
         check("নাম্বার কিবোর্ডে বাংলা সংখ্যা (০১২)", { prefs.numBangla }, { prefs.numBangla = it })
+        check("কোরিয়ান কী-তে ইংরেজি অক্ষরও দেখাও (q ㅂ)", { prefs.koLatin }, { prefs.koLatin = it })
 
         val sv = ScrollView(this)
         sv.addView(col)

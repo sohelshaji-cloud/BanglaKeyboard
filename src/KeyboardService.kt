@@ -5,6 +5,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
@@ -25,6 +28,7 @@ import android.view.SoundEffectConstants
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -92,11 +96,18 @@ class KeyboardService : InputMethodService() {
             'b' to 'ㅠ', 'n' to 'ㅜ', 'm' to 'ㅡ')
         val KOS = mapOf('q' to 'ㅃ', 'w' to 'ㅉ', 'e' to 'ㄸ', 'r' to 'ㄲ', 't' to 'ㅆ', 'o' to 'ㅒ', 'p' to 'ㅖ')
 
-        val SYM_ROWS = listOf(
-            "!@#$%^&*()",
-            "-_=+[]{}\\|",
-            ";:'\",./?~`",
-            "৳₹€£°§©®™")
+        /** Two pages of symbols — the "১/২ ২/২" key flips between them. */
+        val SYM_PAGES = listOf(
+            listOf(
+                "!@#$%^&*()",
+                "-_=+[]{}\\|",
+                ";:'\",./?~`",
+                "৳₹€£¥°§©®™"),
+            listOf(
+                "±×÷≠≤≥∞√π∆",
+                "←↑→↓↔•·…¿¡¶",
+                "«»‹›“”‘’–—",
+                "€¢₩₺₽₴¤‰№†"))
 
         val NUMSYM = mapOf('1' to "!", '2' to "@", '3' to "#", '4' to "$", '5' to "%",
             '6' to "^", '7' to "&", '8' to "*", '9' to "(", '0' to ")")
@@ -219,11 +230,50 @@ class KeyboardService : InputMethodService() {
         topBar.addView(key("📌", 1f, th.fn, 46, 19f) { panel = if (panel == P_PIN) P_NONE else P_PIN; build() })
         topBar.addView(key("😊", 1f, th.fn, 46, 19f) { panel = if (panel == P_EMOJI) P_NONE else P_EMOJI; build() })
         topBar.addView(key("⚙", 1f, th.fn, 46, 19f) { openSettings() })
-        if (micOn) {
-            // listening — a red record dot with a red border, so it is obvious voice is running
-            topBar.addView(key("🔴", 1f, th.key, 46, 22f, MIC_ON) { toggleMic() })
-        } else {
-            topBar.addView(key("🎤", 1f, th.accent, 46, 22f) { toggleMic() })
+        topBar.addView(micKey())
+    }
+
+    /** The mic key — a drawn microphone like the voice buttons in AI apps, red while listening. */
+    private fun micKey(): View {
+        val f = FrameLayout(this)
+        val lp = LinearLayout.LayoutParams(0, dp(46), 1.05f)
+        lp.setMargins(dp(3), dp(4), dp(3), dp(4))
+        f.layoutParams = lp
+        f.background = keyBg(th.key, if (micOn) MIC_ON else 0)
+        f.isClickable = true
+        val icon = MicIcon(this)
+        icon.listening = micOn
+        f.addView(icon, FrameLayout.LayoutParams(-1, -1))
+        f.setOnClickListener { toggleMic(); feedback(f) }
+        return f
+    }
+
+    /** A vector-style microphone glyph, drawn by hand so it matches AI-app voice buttons. */
+    private inner class MicIcon(ctx: Context) : View(ctx) {
+        var listening = false
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        override fun onDraw(canvas: Canvas) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            if (w <= 0f || h <= 0f) return
+            val cx = w / 2f
+            val r = minOf(w, h) * 0.155f
+            val top = h * 0.18f
+            val bot = h * 0.55f
+            p.color = if (listening) MIC_ON else th.text
+            p.style = Paint.Style.FILL
+            canvas.drawRoundRect(RectF(cx - r, top, cx + r, bot), r, r, p)
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = minOf(w, h) * 0.072f
+            p.strokeCap = Paint.Cap.ROUND
+            val ar = r * 1.9f
+            canvas.drawArc(RectF(cx - ar, top + r * 0.45f, cx + ar, bot + r * 0.65f), 0f, 180f, false, p)
+            canvas.drawLine(cx, bot + r * 0.9f, cx, h * 0.83f, p)
+            canvas.drawLine(cx - r * 0.95f, h * 0.85f, cx + r * 0.95f, h * 0.85f, p)
+            if (listening) {
+                p.style = Paint.Style.FILL
+                canvas.drawCircle(cx, h * 0.12f, r * 0.4f, p)
+            }
         }
     }
 
@@ -340,6 +390,8 @@ class KeyboardService : InputMethodService() {
         return tv
     }
 
+    private var symPage = 0
+
     /* ---------------------------------------------------- Korean layout state */
     private var koShift = false                 // 세벌식 윗글쇠 layer
     private val cjSeq = StringBuilder()         // 천지인: the ㅣ ㆍ ㅡ presses so far
@@ -408,7 +460,7 @@ class KeyboardService : InputMethodService() {
             s.forEach { c ->
                 val j = KO[c]!!
                 val out = if (shift) (KOS[c] ?: j) else j
-                r.addView(key("$c\n$out") { koKey(out) })
+                r.addView(key(if (prefs.koLatin) "$c\n$out" else "$out") { koKey(out) })
             }
             if (i == 2) r.addView(backspaceKey(1.6f))
             keysBox.addView(r)
@@ -420,7 +472,8 @@ class KeyboardService : InputMethodService() {
     private fun buildKoSebeol() {
         val r0 = row()
         Sebeol.DIGITS.forEach { d ->
-            r0.addView(key("$d\n${Sebeol.DIGIT[d]}", 1f, th.key) { koKey(Sebeol.DIGIT[d]!!) })
+            val dj = Sebeol.DIGIT[d]!!
+            r0.addView(key(if (prefs.koLatin) "$d\n$dj" else "$dj", 1f, th.key) { koKey(dj) })
         }
         keysBox.addView(r0)
         Sebeol.ROWS.forEachIndexed { i, s ->
@@ -431,7 +484,7 @@ class KeyboardService : InputMethodService() {
             s.forEach { c ->
                 val base = Sebeol.BASE[c]!!
                 val j = if (koShift) (Sebeol.SHIFT[c] ?: base) else base
-                r.addView(key("$c\n$j") { koKey(j) })
+                r.addView(key(if (prefs.koLatin) "$c\n$j" else "$j") { koKey(j) })
             }
             if (i == 2) r.addView(backspaceKey(1.6f))
             keysBox.addView(r)
@@ -494,31 +547,34 @@ class KeyboardService : InputMethodService() {
     }
 
     private fun buildSym() {
-        SYM_ROWS.forEach { s ->
+        SYM_PAGES[symPage].forEach { s ->
             val r = row()
             s.forEach { c -> r.addView(key(c.toString()) { flush(); commit(c.toString()) }) }
             keysBox.addView(r)
         }
         val b = row()
-        b.addView(key("🌐", 1.1f, th.fn) { switchLang() })
-        b.addView(key("অABC", 1.4f, th.fn) { mode = lastMode; build() })
-        b.addView(key("◀", 0.9f, th.fn) { moveCursor(true) })
-        b.addView(key("space", 2.8f) { space() })
-        b.addView(key("▶", 0.9f, th.fn) { moveCursor(false) })
+        b.addView(key("🌐", 1.0f, th.fn) { switchLang() })
+        b.addView(key("অABC", 1.15f, th.fn) { mode = lastMode; build() })
+        b.addView(key(if (symPage == 0) "১/২" else "২/২", 1.1f, th.accent) { symPage = 1 - symPage; build() })
+        b.addView(key("◀", 0.8f, th.fn) { moveCursor(true) })
+        b.addView(key("space", 2.3f) { space() })
+        b.addView(key("▶", 0.8f, th.fn) { moveCursor(false) })
         b.addView(backspaceKey(1.3f))
-        b.addView(key("↵", 1.3f, th.fn) { enter() })
+        b.addView(key("↵", 1.2f, th.fn) { enter() })
         keysBox.addView(b)
     }
 
     private fun bottomRow(): LinearLayout {
         val b = row()
-        b.addView(key("🌐", 1.1f, th.fn) { switchLang() })
-        b.addView(key(if (mode == M_BN) "১২৩" else "123", 1.3f, th.fn) { mode = M_NUM; build() })
-        b.addView(key("◀", 0.9f, th.fn) { moveCursor(true) })
-        b.addView(key(spaceLabel(), 3.4f) { space() })
-        b.addView(key("▶", 0.9f, th.fn) { moveCursor(false) })
-        b.addView(key(if (mode == M_BN) "।" else ".", 0.9f) { punct(if (mode == M_BN) "।" else ".") })
-        b.addView(key("↵", 1.2f, th.fn) { enter() })
+        b.addView(key("🌐", 1.0f, th.fn) { switchLang() })
+        b.addView(key(if (mode == M_BN) "১২৩" else "123", 1.15f, th.fn) { mode = M_NUM; build() })
+        b.addView(key("◀", 0.8f, th.fn) { moveCursor(true) })
+        b.addView(key(spaceLabel(), 2.4f) { space() })
+        b.addView(key("▶", 0.8f, th.fn) { moveCursor(false) })
+        b.addView(key(if (mode == M_BN) "।" else ".", 0.85f) { punct(if (mode == M_BN) "।" else ".") })
+        b.addView(key("?", 0.85f) { punct("?") })
+        b.addView(key("!", 0.85f) { punct("!") })
+        b.addView(key("↵", 1.1f, th.fn) { enter() })
         return b
     }
 

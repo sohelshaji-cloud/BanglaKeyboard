@@ -58,4 +58,9 @@ class Prefs(ctx: Context) {
     var koLayout: Int
         get() = sp.getInt("kolayout", 0)
         set(v) { sp.edit().putInt("kolayout", v).apply() }
+
+    /** Show the Latin letter above the jamo on the Korean keys (off = plain Korean look). */
+    var koLatin: Boolean
+        get() = sp.getBoolean("kolatin", false)
+        set(v) { sp.edit().putBoolean("kolatin", v).apply() }
 }
