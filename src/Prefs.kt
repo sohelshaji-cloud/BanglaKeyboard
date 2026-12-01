@@ -86,6 +86,16 @@ class Prefs(ctx: Context) {
         get() = sp.getInt("fontScale", 100)
         set(v) { sp.edit().putInt("fontScale", v).apply() }
 
+    /** Voice typing: work out the spoken language instead of following the keyboard page. */
+    var voiceAuto: Boolean
+        get() = sp.getBoolean("voiceAuto", true)
+        set(v) { sp.edit().putBoolean("voiceAuto", v).apply() }
+
+    /** Languages handed to the recogniser for automatic detection (comma separated BCP-47). */
+    var voiceLangs: String
+        get() = sp.getString("voiceLangs", "bn-BD,en-US,ko-KR") ?: "bn-BD,en-US,ko-KR"
+        set(v) { sp.edit().putString("voiceLangs", v).apply() }
+
     /** Show the Latin digit next to the Bengali one on the number keys ("1 / ১"). */
     var numLatinHint: Boolean
         get() = sp.getBoolean("numLatin", false)

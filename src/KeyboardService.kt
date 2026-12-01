@@ -12,6 +12,7 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.inputmethodservice.InputMethodService
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -37,6 +38,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 
 class ApiErr(val msg: String) : Exception(msg)
 
@@ -51,8 +53,11 @@ object Gemini {
             c.connectTimeout = 8000
             c.readTimeout = 15000
             c.doOutput = true
-            val prompt = "Fix spelling and mis-heard words in this voice-typed $lang text. " +
-                "Keep the meaning, add nothing. Reply with only the corrected text.\n\n$text"
+            // Never translate: whatever language was spoken is the language that comes out.
+            val prompt = "You are a dictation corrector. The text below was dictated by voice and may be " +
+                "in any language — the speaker normally uses Bengali, English or Korean. Fix only spelling " +
+                "and obviously mis-heard words, keeping the text in the SAME language it is already written in. " +
+                "Never translate it. Add nothing and drop nothing. Reply with only the corrected text.\n\n$text"
             val body = JSONObject().put("contents", JSONArray().put(
                 JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
             c.outputStream.use { it.write(body.toString().toByteArray()) }
@@ -79,6 +84,18 @@ class KeyboardService : InputMethodService() {
         const val M_KO = 2
         const val M_NUM = 3
         const val M_SYM = 4
+
+        /**
+         * Languages offered to the phone's recogniser for automatic detection. Bengali,
+         * English and Korean come first — they are the three the keyboard itself speaks.
+         */
+        val VOICE_LANGS = listOf(
+            "bn-BD" to "🇧🇩 বাংলা",
+            "en-US" to "🇺🇸 English",
+            "ko-KR" to "🇰🇷 한국어",
+            "hi-IN" to "🇮🇳 हिन्दी",
+            "ar-SA" to "🇸🇦 العربية",
+            "ur-PK" to "🇵🇰 اردو")
 
         const val P_NONE = 0
         const val P_PIN = 1
@@ -145,6 +162,7 @@ class KeyboardService : InputMethodService() {
 
     private var sr: SpeechRecognizer? = null
     private var micOn = false
+    private var wave: VoiceWave? = null
     private val ui = Handler(Looper.getMainLooper())
 
     private fun dp(x: Int) = (x * resources.displayMetrics.density).toInt()
@@ -272,11 +290,55 @@ class KeyboardService : InputMethodService() {
         f.layoutParams = lp
         f.background = keyBg(th.key, if (micOn) MIC_ON else 0, 16)
         f.isClickable = true
-        val icon = MicIcon(this)
-        icon.listening = micOn
-        f.addView(icon, FrameLayout.LayoutParams(-1, -1))
+        if (micOn) {
+            // While listening the key becomes a live level meter, so you can see it hearing you.
+            val wv = VoiceWave(this)
+            f.addView(wv, FrameLayout.LayoutParams(-1, -1))
+            wave = wv
+        } else {
+            val icon = MicIcon(this)
+            icon.listening = false
+            f.addView(icon, FrameLayout.LayoutParams(-1, -1))
+            wave = null
+        }
         f.setOnClickListener { toggleMic(); feedback(f) }
         return f
+    }
+
+    /** The listening face of the mic key: five bars that rise and fall with your voice. */
+    private inner class VoiceWave(ctx: Context) : View(ctx) {
+        private val bars = FloatArray(5)
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = MIC_ON }
+
+        /** Feed a raw RMS value (roughly 0-10) straight from the recogniser. */
+        fun push(v: Float) {
+            val n = (v / 10f).coerceIn(0f, 1f)
+            for (i in bars.indices) {
+                // A fixed per-bar offset keeps neighbours out of step, so it reads as a wave
+                // rather than five bars jumping together.
+                val bias = 0.45f + 0.55f * (((i * 3) % 5) / 4f)
+                val target = (n * bias).coerceIn(0.10f, 1f)
+                bars[i] += (target - bars[i]) * 0.5f
+            }
+            invalidate()
+        }
+
+        override fun onDraw(c: Canvas) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            if (w <= 0f || h <= 0f) return
+            val padX = w * 0.20f
+            val inner = w - padX * 2f
+            val gap = inner * 0.16f
+            val bw = (inner - gap * (bars.size - 1)) / bars.size
+            if (bw <= 0f) return
+            for (i in bars.indices) {
+                val bh = (h * 0.70f * bars[i]).coerceAtLeast(bw)
+                val x = padX + i * (bw + gap)
+                val top = (h - bh) / 2f
+                c.drawRoundRect(x, top, x + bw, top + bh, bw / 2f, bw / 2f, p)
+            }
+        }
     }
 
     /** A vector-style microphone glyph, drawn by hand so it matches AI-app voice buttons. */
@@ -1063,6 +1125,7 @@ class KeyboardService : InputMethodService() {
         flush()
         panel = P_NONE
         micOn = true
+        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         sr = SpeechRecognizer.createSpeechRecognizer(this)
         sr?.setRecognitionListener(listener)
         listen()
@@ -1075,34 +1138,65 @@ class KeyboardService : InputMethodService() {
         micOn = false
         sr?.destroy()
         sr = null
+        wave = null
         currentInputConnection?.finishComposingText()
         if (was) { updateStatus(); build() }
     }
 
+    /** The phone's own language, used when we cannot ask for automatic detection. */
+    private fun deviceLang(): String =
+        Locale.getDefault().toLanguageTag().takeIf { it.isNotBlank() } ?: "en-US"
+
     private fun listen() {
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, LANGS[mode])
         i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
         i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 500L)
+        val allowed = prefs.voiceLangs.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        if (prefs.voiceAuto && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            // Android 14+ works out the language by itself, even mid-sentence.
+            i.putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true)
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES, ArrayList(allowed))
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, allowed.firstOrNull() ?: deviceLang())
+        } else {
+            // Older phones cannot auto-detect: fall back to the phone's own language.
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE,
+                if (prefs.voiceAuto) deviceLang() else LANGS[mode])
+        }
         sr?.startListening(i)
+    }
+
+    /** Guess which language came back, so the caller can see auto-detect working. */
+    private fun scriptTag(s: String): String {
+        for (ch in s) {
+            val b = ch.code
+            when {
+                b in 0x0980..0x09FF -> return "🇧🇩"
+                b in 0xAC00..0xD7AF || b in 0x1100..0x11FF -> return "🇰🇷"
+                b in 0x0900..0x097F -> return "🇮🇳"
+                b in 0x0600..0x06FF -> return "🇸🇦"
+                b in 0x0041..0x024F -> return "🇬🇧"
+            }
+        }
+        return ""
     }
 
     private val listener = object : RecognitionListener {
         override fun onReadyForSpeech(p: Bundle?) {}
         override fun onBeginningOfSpeech() {}
-        override fun onRmsChanged(v: Float) {}
+        override fun onRmsChanged(v: Float) { wave?.push(v) }
         override fun onBufferReceived(b: ByteArray?) {}
-        override fun onEndOfSpeech() {}
+        override fun onEndOfSpeech() { wave?.push(0f) }
         override fun onEvent(t: Int, p: Bundle?) {}
 
         /** Live captioning: the text appears while you are still speaking. */
         override fun onPartialResults(b: Bundle?) {
             val p = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
             if (!micOn || p.isNullOrBlank()) return
-            status.text = "🎤 $p"
+            val tag = scriptTag(p)
+            status.text = if (tag.isEmpty()) "🎤 $p" else "$tag $p"
             currentInputConnection?.setComposingText(p, 1)
         }
 
