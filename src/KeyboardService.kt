@@ -230,20 +230,31 @@ class KeyboardService : InputMethodService() {
         status.isClickable = true
         status.isFocusable = false
         status.setOnClickListener { switchLang() }
-        val slp = LinearLayout.LayoutParams(0, dp(40), 1f)
-        slp.setMargins(dp(6), dp(4), dp(6), dp(4))
+        val slp = LinearLayout.LayoutParams(0, dp(38), 1.6f)
+        slp.setMargins(dp(5), dp(3), dp(5), dp(3))
         topBar.addView(status, slp)
-        topBar.addView(key("📌", 1f, th.fn, 46, 19f) { panel = if (panel == P_PIN) P_NONE else P_PIN; build() })
-        topBar.addView(key("😊", 1f, th.fn, 46, 19f) { panel = if (panel == P_EMOJI) P_NONE else P_EMOJI; build() })
-        topBar.addView(key("⚙", 1f, th.fn, 46, 19f) { openSettings() })
+        // ALT lives up here now — the symbol pages are one tap away from any layout.
+        topBar.addView(key("ALT", 1.0f, if (mode == M_SYM) th.accent else th.fn, 38, 15f) {
+            if (mode == M_SYM) {
+                mode = lastMode; build()
+            } else {
+                if (mode != M_NUM) lastMode = mode
+                symPage = 0
+                mode = M_SYM; build()
+            }
+        })
+        // the speech button sits in the middle of the toolbar
         topBar.addView(micKey())
+        topBar.addView(key("📌", 0.87f, th.fn, 38, 17f) { panel = if (panel == P_PIN) P_NONE else P_PIN; build() })
+        topBar.addView(key("😊", 0.87f, th.fn, 38, 17f) { panel = if (panel == P_EMOJI) P_NONE else P_EMOJI; build() })
+        topBar.addView(key("⚙", 0.87f, th.fn, 38, 17f) { openSettings() })
     }
 
     /** The mic key — a drawn microphone like the voice buttons in AI apps, red while listening. */
     private fun micKey(): View {
         val f = FrameLayout(this)
-        val lp = LinearLayout.LayoutParams(0, dp(46), 1.05f)
-        lp.setMargins(dp(3), dp(4), dp(3), dp(4))
+        val lp = LinearLayout.LayoutParams(0, dp(38), 1.05f)
+        lp.setMargins(dp(3), dp(3), dp(3), dp(3))
         f.layoutParams = lp
         f.background = keyBg(th.key, if (micOn) MIC_ON else 0)
         f.isClickable = true
@@ -305,7 +316,7 @@ class KeyboardService : InputMethodService() {
         style(tv, if (ts > 0f) ts else (hh * 0.30f).coerceIn(12f, 27f), Gravity.CENTER)
         tv.background = keyBg(bg, stroke)
         val lp = LinearLayout.LayoutParams(0, dp(hh), w)
-        lp.setMargins(dp(3), dp(4), dp(3), dp(4))
+        lp.setMargins(dp(2), dp(3), dp(2), dp(3))
         tv.layoutParams = lp
         tv.setOnClickListener { tap(); feedback(tv) }
         val hd = hold
@@ -352,7 +363,7 @@ class KeyboardService : InputMethodService() {
         style(tv, (hh * 0.30f).coerceIn(12f, 27f), Gravity.CENTER)
         tv.background = keyBg(th.fn)
         val lp = LinearLayout.LayoutParams(0, dp(hh), w)
-        lp.setMargins(dp(3), dp(4), dp(3), dp(4))
+        lp.setMargins(dp(2), dp(3), dp(2), dp(3))
         tv.layoutParams = lp
         tv.setOnTouchListener { v, e ->
             when (e.action) {
@@ -556,7 +567,6 @@ class KeyboardService : InputMethodService() {
         val b = row()
         b.addView(key("ABC", 1.3f, th.fn) { mode = lastMode; build() })
         b.addView(key("০১২/123", 1.3f, th.fn, ts = 15f) { prefs.numBangla = !prefs.numBangla; build() })
-        b.addView(key("ALT", 1.0f, th.fn, ts = 17f) { mode = M_SYM; build() })
         b.addView(key("◀", 0.8f, th.fn) { moveCursor(true) })
         b.addView(key("space", 2.0f) { space() })
         b.addView(key("▶", 0.8f, th.fn) { moveCursor(false) })
@@ -583,7 +593,7 @@ class KeyboardService : InputMethodService() {
         val b = row()
         b.addView(key("ABC", 1.15f, th.fn) { mode = lastMode; build() })
         b.addView(key("১২৩", 1.1f, th.fn) { mode = M_NUM; build() })
-        b.addView(key("ALT", 1.1f, if (symPage == 1) th.accent else th.fn, ts = 17f) {
+        b.addView(key(if (symPage == 0) "১/২" else "২/২", 1.1f, th.accent, ts = 15f) {
             symPage = 1 - symPage; build()
         })
         b.addView(key("◀", 0.8f, th.fn) { moveCursor(true) })
@@ -645,7 +655,7 @@ class KeyboardService : InputMethodService() {
 
         val sv = ScrollView(this)
         sv.addView(col)
-        keysBox.addView(sv, LinearLayout.LayoutParams(-1, dp(258)))
+        keysBox.addView(sv, LinearLayout.LayoutParams(-1, dp(226)))
     }
 
     private fun buildEmoji() {
@@ -669,7 +679,7 @@ class KeyboardService : InputMethodService() {
 
         val sv = ScrollView(this)
         sv.addView(col)
-        keysBox.addView(sv, LinearLayout.LayoutParams(-1, dp(258)))
+        keysBox.addView(sv, LinearLayout.LayoutParams(-1, dp(226)))
     }
 
     /* --------------------------------------------------------------- typing */

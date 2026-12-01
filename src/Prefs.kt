@@ -6,12 +6,21 @@ import android.content.Context
 class Prefs(ctx: Context) {
     private val sp = ctx.getSharedPreferences("p", Context.MODE_PRIVATE)
 
+    init {
+        // v4.3 made the whole keyboard smaller — carry anyone still on the old
+        // default key height down with it, but never override a size they chose.
+        if (!sp.getBoolean("size48", false)) {
+            if (sp.getInt("keyH", 56) == 56) sp.edit().putInt("keyH", 48).apply()
+            sp.edit().putBoolean("size48", true).apply()
+        }
+    }
+
     var theme: Int
         get() = sp.getInt("theme", 0)
         set(v) { sp.edit().putInt("theme", v).apply() }
 
     var keyHeight: Int
-        get() = sp.getInt("keyH", 56)
+        get() = sp.getInt("keyH", 48)
         set(v) { sp.edit().putInt("keyH", v).apply() }
 
     var sound: Boolean
