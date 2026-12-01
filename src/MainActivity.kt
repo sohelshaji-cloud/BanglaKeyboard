@@ -237,16 +237,73 @@ class MainActivity : Activity() {
     private fun settings() {
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
-        col.setPadding(dp(16), dp(8), dp(16), dp(8))
+        col.setPadding(dp(18), dp(2), dp(18), dp(14))
 
-        fun label(t: String) {
+        val accent = Themes.get(prefs.theme).accent
+
+        fun head(t: String) {
             val tv = TextView(this)
             tv.text = t
-            tv.setPadding(0, dp(12), 0, dp(2))
+            tv.setPadding(0, dp(18), 0, dp(4))
+            tv.setTextSize(15f)
+            tv.setTypeface(tv.typeface, android.graphics.Typeface.BOLD)
+            tv.setTextColor(accent)
             col.addView(tv)
         }
 
-        label("🎨 থিম")
+        fun note(t: String) {
+            val tv = TextView(this)
+            tv.text = t
+            tv.setPadding(0, 0, 0, dp(2))
+            tv.setTextSize(12f)
+            tv.alpha = 0.7f
+            col.addView(tv)
+        }
+
+        val total = TextView(this)
+        total.setPadding(0, dp(12), 0, 0)
+        total.setTextSize(13f)
+        fun totalText() {
+            val k = prefs.keyHeight
+            val n = if (prefs.numRowHeight > 0) prefs.numRowHeight else k + 8
+            val g = (3 * prefs.keySpacing / 100).coerceIn(0, 14)
+            val h = 12 + (prefs.toolbarHeight + 6) + 1 + (n + 2 * g) +
+                    3 * (k + 2 * g) + (k + 2 * g)
+            total.text = "📐 এখন কিবোর্ডের মোট উচ্চতা ≈ $h dp"
+        }
+
+        /** One labelled slider. `min` is the floor, so the user can go as small as they like. */
+        fun slider(title: String, min: Int, max: Int, suffix: String,
+                   get: () -> Int, set: (Int) -> Unit): SeekBar {
+            val tv = TextView(this)
+            tv.setPadding(0, dp(12), 0, dp(2))
+            fun text() { tv.text = "$title — ${get()} $suffix" }
+            text()
+            col.addView(tv)
+            val sb = SeekBar(this)
+            sb.max = max - min
+            sb.progress = (get() - min).coerceIn(0, max - min)
+            sb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, pr: Int, u: Boolean) {
+                    set(min + pr); text(); totalText()
+                }
+                override fun onStartTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) {}
+            })
+            col.addView(sb)
+            return sb
+        }
+
+        fun check(t: String, get: () -> Boolean, set: (Boolean) -> Unit) {
+            val c = CheckBox(this)
+            c.text = t
+            c.isChecked = get()
+            c.setOnCheckedChangeListener { _, v -> set(v) }
+            col.addView(c)
+        }
+
+        // ── চেহারা ──────────────────────────────────────────────
+        head("🎨 চেহারা")
         val sp = Spinner(this)
         sp.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
             Themes.list.map { it.name })
@@ -257,7 +314,43 @@ class MainActivity : Activity() {
         }
         col.addView(sp)
 
-        label("🇰🇷 কোরিয়ান কিবোর্ডের ধরন")
+        // ── আকার ────────────────────────────────────────────────
+        head("📏 আকার — যত ছোট চান")
+        note("স্লাইডার টেনে যেকোনো মাপে আনুন। কিবোর্ড বন্ধ করে আবার খুললেই বদল দেখবেন।")
+
+        val keySb = slider("🔠 কী-এর উচ্চতা", 20, 84, "dp",
+            { prefs.keyHeight }, { prefs.keyHeight = it })
+
+        val presets = LinearLayout(this)
+        presets.orientation = LinearLayout.HORIZONTAL
+        listOf("অতি ছোট" to 20, "ছোট" to 28, "মাঝারি" to 40, "বড়" to 56).forEach { (nm, h) ->
+            val b = Button(this)
+            b.text = nm
+            b.isAllCaps = false
+            b.setTextSize(12f)
+            b.setOnClickListener { keySb.progress = h - 20 }
+            presets.addView(b, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        col.addView(presets)
+
+        slider("🔢 সংখ্যা সারির উচ্চতা (০ = কী-এর মতোই)", 0, 84, "dp",
+            { prefs.numRowHeight }, { prefs.numRowHeight = it })
+        slider("🧰 টুলবারের উচ্চতা", 20, 60, "dp",
+            { prefs.toolbarHeight }, { prefs.toolbarHeight = it })
+        slider("↔️ কী-এর ফাঁক", 0, 200, "%",
+            { prefs.keySpacing }, { prefs.keySpacing = it })
+        slider("🔤 লেখার আকার", 70, 160, "%",
+            { prefs.fontScale }, { prefs.fontScale = it })
+
+        totalText()
+        col.addView(total)
+
+        // ── ভাষা ও কী ───────────────────────────────────────────
+        head("🇧🇩 ভাষা ও কী")
+        check("সংখ্যা সারিতে বাংলা সংখ্যা দেখাও (123 → ১২৩)", { prefs.banglaDigits }, { prefs.banglaDigits = it })
+        check("নাম্বার কিবোর্ডে বাংলা সংখ্যা (012 → ০১২)", { prefs.numBangla }, { prefs.numBangla = it })
+        check("অভ্র কী-এর নিচে বাংলা অক্ষর দেখাও (s → স)", { prefs.bnHint }, { prefs.bnHint = it })
+
         val ksp = Spinner(this)
         ksp.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
             listOf("두벌식 (ডুবলসিক) — স্ট্যান্ডার্ড", "세벌식 390 (থ্রি-সেট)", "천지인 (চনজি-ইন) — ৩ কলাম"))
@@ -267,59 +360,15 @@ class MainActivity : Activity() {
             override fun onNothingSelected(p: AdapterView<*>?) {}
         }
         col.addView(ksp)
+        check("কোরিয়ান কী-তে ইংরেজি অক্ষরও দেখাও (q ㅂ)", { prefs.koLatin }, { prefs.koLatin = it })
 
-        val sb = SeekBar(this)
-        sb.max = 52
-        sb.progress = (prefs.keyHeight - 32).coerceIn(0, 52)
-
-        val sizeVal = TextView(this)
-        sizeVal.setPadding(0, dp(12), 0, dp(2))
-        fun sizeText() { sizeVal.text = "🔠 বাটনের আকার — এখন ${prefs.keyHeight} dp" }
-        sizeText()
-
-        val presets = LinearLayout(this)
-        presets.orientation = LinearLayout.HORIZONTAL
-        listOf("ছোট" to 32, "মাঝারি" to 44, "বড়" to 56, "খুব বড়" to 72).forEach { (nm, h) ->
-            val b = Button(this)
-            b.text = nm
-            b.isAllCaps = false
-            b.setOnClickListener {
-                prefs.keyHeight = h
-                sb.progress = h - 32
-                sizeText()
-            }
-            presets.addView(b, LinearLayout.LayoutParams(0, -2, 1f))
-        }
-
-        sb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(s: SeekBar?, pr: Int, u: Boolean) {
-                prefs.keyHeight = 32 + pr
-                sizeText()
-            }
-            override fun onStartTrackingTouch(s: SeekBar?) {}
-            override fun onStopTrackingTouch(s: SeekBar?) {}
-        })
-
-        col.addView(sizeVal)
-        col.addView(presets)
-        col.addView(sb)
-
-        fun check(t: String, get: () -> Boolean, set: (Boolean) -> Unit) {
-            val c = CheckBox(this)
-            c.text = t
-            c.isChecked = get()
-            c.setOnCheckedChangeListener { _, v -> set(v) }
-            col.addView(c)
-        }
+        // ── টাইপিং ──────────────────────────────────────────────
+        head("⌨️ টাইপিং")
         check("ইংরেজিতে বড় হাতের অক্ষর (Auto-capital)", { prefs.autoCap }, { prefs.autoCap = it })
         check("স্পেস দুইবার চাপলে দাঁড়ি বসবে", { prefs.doubleSpace }, { prefs.doubleSpace = it })
+        check("দাঁড়ি / কমার পরে অটো-স্পেস", { prefs.autoSpace }, { prefs.autoSpace = it })
         check("কী চাপলে শব্দ", { prefs.sound }, { prefs.sound = it })
         check("কী চাপলে কম্পন", { prefs.vibrate }, { prefs.vibrate = it })
-        check("দাঁড়ি / কমার পরে অটো-স্পেস", { prefs.autoSpace }, { prefs.autoSpace = it })
-        check("সংখ্যা সারিতে বাংলা সংখ্যা দেখাও (১২৩)", { prefs.banglaDigits }, { prefs.banglaDigits = it })
-        check("অভ্র কী-এর নিচে বাংলা অক্ষর দেখাও (s → স)", { prefs.bnHint }, { prefs.bnHint = it })
-        check("নাম্বার কিবোর্ডে বাংলা সংখ্যা (০১২)", { prefs.numBangla }, { prefs.numBangla = it })
-        check("কোরিয়ান কী-তে ইংরেজি অক্ষরও দেখাও (q ㅂ)", { prefs.koLatin }, { prefs.koLatin = it })
 
         val sv = ScrollView(this)
         sv.addView(col)

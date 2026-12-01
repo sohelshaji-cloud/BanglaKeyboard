@@ -66,6 +66,26 @@ class Prefs(ctx: Context) {
         get() = sp.getString("model", "gemini-2.5-flash") ?: "gemini-2.5-flash"
         set(v) { sp.edit().putString("model", v).apply() }
 
+    /** Height of the 0-9 row; 0 = follow the letter keys. */
+    var numRowHeight: Int
+        get() = sp.getInt("numH", 0)
+        set(v) { sp.edit().putInt("numH", v).apply() }
+
+    /** Toolbar height in dp. */
+    var toolbarHeight: Int
+        get() = sp.getInt("topH", 32)
+        set(v) { sp.edit().putInt("topH", v).apply() }
+
+    /** Gap around each key, as a percentage of the default (100 = default). */
+    var keySpacing: Int
+        get() = sp.getInt("spacing", 100)
+        set(v) { sp.edit().putInt("spacing", v).apply() }
+
+    /** Key label size, as a percentage (70..160). */
+    var fontScale: Int
+        get() = sp.getInt("fontScale", 100)
+        set(v) { sp.edit().putInt("fontScale", v).apply() }
+
     /** Show the Bengali letter under each Latin key in the Bangla (Avro) keyboard. */
     var bnHint: Boolean
         get() = sp.getBoolean("bnhint", false)

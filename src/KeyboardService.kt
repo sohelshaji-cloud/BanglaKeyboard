@@ -149,6 +149,9 @@ class KeyboardService : InputMethodService() {
 
     private fun dp(x: Int) = (x * resources.displayMetrics.density).toInt()
 
+    /** Gap around every key, scaled by the user's spacing setting. */
+    private fun keyGap() = (3 * prefs.keySpacing / 100).coerceIn(0, 14)
+
     override fun onCreate() {
         super.onCreate()
         prefs = Prefs(this)
@@ -240,11 +243,11 @@ class KeyboardService : InputMethodService() {
         status.text = NAMES[mode]
         status.setTextColor(th.accent)
         status.isClickable = false
-        val slp = LinearLayout.LayoutParams(0, dp(32), 1.5f)
+        val slp = LinearLayout.LayoutParams(0, dp(prefs.toolbarHeight), 1.5f)
         slp.setMargins(dp(3), dp(3), dp(3), dp(3))
         topBar.addView(status, slp)
         // ALT lives up here — the symbol pages are one tap away from any layout.
-        topBar.addView(key("ALT", 1.2f, if (mode == M_SYM) th.accent else th.fn, 32, 14f) {
+        topBar.addView(key("ALT", 1.2f, if (mode == M_SYM) th.accent else th.fn, prefs.toolbarHeight, 14f) {
             if (mode == M_SYM) {
                 mode = lastMode; build()
             } else {
@@ -255,15 +258,16 @@ class KeyboardService : InputMethodService() {
         })
         // the speech button sits in the middle of the toolbar
         topBar.addView(micKey())
-        topBar.addView(key("📌", 0.9f, th.fn, 32, 16f) { panel = if (panel == P_PIN) P_NONE else P_PIN; build() })
-        topBar.addView(key("😊", 0.9f, th.fn, 32, 16f) { panel = if (panel == P_EMOJI) P_NONE else P_EMOJI; build() })
-        topBar.addView(key("⚙", 0.9f, th.fn, 32, 16f) { openSettings() })
+        val th2 = prefs.toolbarHeight
+        topBar.addView(key("📌", 0.9f, th.fn, th2, 16f) { panel = if (panel == P_PIN) P_NONE else P_PIN; build() })
+        topBar.addView(key("😊", 0.9f, th.fn, th2, 16f) { panel = if (panel == P_EMOJI) P_NONE else P_EMOJI; build() })
+        topBar.addView(key("⚙", 0.9f, th.fn, th2, 16f) { openSettings() })
     }
 
     /** The mic key — a drawn microphone like the voice buttons in AI apps, red while listening. */
     private fun micKey(): View {
         val f = FrameLayout(this)
-        val lp = LinearLayout.LayoutParams(0, dp(32), 1.1f)
+        val lp = LinearLayout.LayoutParams(0, dp(prefs.toolbarHeight), 1.1f)
         lp.setMargins(dp(3), dp(3), dp(3), dp(3))
         f.layoutParams = lp
         f.background = keyBg(th.key, if (micOn) MIC_ON else 0, 16)
@@ -323,13 +327,14 @@ class KeyboardService : InputMethodService() {
         tv.text = label
         tv.setPadding(0, 0, 0, 0)
         val hh = if (h == 0) prefs.keyHeight else h
-        val base = if (ts > 0f) ts else (hh * 0.30f).coerceIn(12f, 27f)
+        val base = (if (ts > 0f) ts else (hh * 0.30f).coerceIn(12f, 27f)) * (prefs.fontScale / 100f)
         // A two-line label (Latin over Bengali, e.g. "1\n১") gets clipped once the keys
         // are small, so step the face down whenever the label wraps.
-        style(tv, if (label.contains('\n')) (base * 0.80f).coerceAtLeast(9f) else base, Gravity.CENTER)
+        style(tv, if (label.contains('\n')) (base * 0.72f).coerceAtLeast(8f) else base, Gravity.CENTER)
         tv.background = keyBg(bg, stroke, hh / 2)
+        val g = keyGap()
         val lp = LinearLayout.LayoutParams(0, dp(hh), w)
-        lp.setMargins(dp(2), dp(3), dp(2), dp(3))
+        lp.setMargins(dp(g), dp(g), dp(g), dp(g))
         tv.layoutParams = lp
         tv.setOnClickListener { tap(); feedback(tv) }
         val hd = hold
@@ -375,8 +380,9 @@ class KeyboardService : InputMethodService() {
         val hh = prefs.keyHeight
         style(tv, (hh * 0.30f).coerceIn(12f, 27f), Gravity.CENTER)
         tv.background = keyBg(th.fn, 0, hh / 2)
+        val g = keyGap()
         val lp = LinearLayout.LayoutParams(0, dp(hh), w)
-        lp.setMargins(dp(2), dp(3), dp(2), dp(3))
+        lp.setMargins(dp(g), dp(g), dp(g), dp(g))
         tv.layoutParams = lp
         tv.setOnTouchListener { v, e ->
             when (e.action) {
@@ -555,9 +561,11 @@ class KeyboardService : InputMethodService() {
     /** The shared 0-9 row. Long-press a digit for the symbol printed above it. */
     private fun digitRow(): LinearLayout {
         val r = row()
+        // A wrapped "1 over ১" needs more room than a plain letter, or the numeral gets cut.
+        val h = if (prefs.numRowHeight > 0) prefs.numRowHeight else prefs.keyHeight + 8
         "1234567890".forEach { d ->
             val lb = if (mode == M_BN && prefs.banglaDigits) "$d\n${BN_DIGITS[d - '0']}" else "$d"
-            r.addView(key(lb, 1f, th.key, prefs.keyHeight + 4, hold = { flush(); commit(NUMSYM[d]!!) }) {
+            r.addView(key(lb, 1f, th.key, h, hold = { flush(); commit(NUMSYM[d]!!) }) {
                 if (mode == M_BN) avroKey(d) else { flush(); commit(d.toString()) }
             })
         }
@@ -620,16 +628,16 @@ class KeyboardService : InputMethodService() {
     private fun bottomRow(): LinearLayout {
         val bn = mode == M_BN
         val b = row()
-        // The globe sits at the very bottom-left. Both sides carry equal weight, so the
-        // spacebar still lands in the middle.
-        b.addView(key("🌐", 0.8f, th.accent, ts = 16f) { switchLang() })
-        b.addView(key(if (bn) "১২৩" else "123", 1.0f, th.fn) { mode = M_NUM; build() })
-        b.addView(key(",", 0.8f) { punct(",") })
-        b.addView(key(if (bn) "।" else ".", 0.8f, hold = { punct("?") }) { punct(if (bn) "।" else ".") })
+        // The globe sits at the very bottom-left. The full stop now sits on the RIGHT,
+        // straight after the question mark, as asked.
+        b.addView(key("🌐", 1.0f, th.accent, ts = 16f) { switchLang() })
+        b.addView(key(if (bn) "১২৩" else "123", 1.4f, th.fn) { mode = M_NUM; build() })
+        b.addView(key(",", 1.3f) { punct(",") })
         b.addView(key(spaceLabel(), 3.0f, spaceTint(), hold = { switchLang() }) { space() })
-        b.addView(key("?", 1.1f) { punct("?") })
-        b.addView(key("!", 1.1f) { punct("!") })
-        b.addView(key("↵", 1.2f, th.fn) { enter() })
+        b.addView(key("?", 0.85f) { punct("?") })
+        b.addView(key(if (bn) "।" else ".", 0.85f) { punct(if (bn) "।" else ".") })
+        b.addView(key("!", 0.85f) { punct("!") })
+        b.addView(key("↵", 1.15f, th.fn) { enter() })
         return b
     }
 
