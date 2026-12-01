@@ -561,10 +561,15 @@ class KeyboardService : InputMethodService() {
     /** The shared 0-9 row. Long-press a digit for the symbol printed above it. */
     private fun digitRow(): LinearLayout {
         val r = row()
-        // A wrapped "1 over ১" needs more room than a plain letter, or the numeral gets cut.
-        val h = if (prefs.numRowHeight > 0) prefs.numRowHeight else prefs.keyHeight + 8
+        // One digit per key. The Latin hint is opt-in — two lines on a small key is unreadable.
+        val twoLine = mode == M_BN && prefs.banglaDigits && prefs.numLatinHint
+        val h = if (prefs.numRowHeight > 0) prefs.numRowHeight else prefs.keyHeight + (if (twoLine) 8 else 4)
         "1234567890".forEach { d ->
-            val lb = if (mode == M_BN && prefs.banglaDigits) "$d\n${BN_DIGITS[d - '0']}" else "$d"
+            val lb = when {
+                mode != M_BN || !prefs.banglaDigits -> "$d"
+                prefs.numLatinHint -> "$d\n${BN_DIGITS[d - '0']}"
+                else -> BN_DIGITS[d - '0'].toString()
+            }
             r.addView(key(lb, 1f, th.key, h, hold = { flush(); commit(NUMSYM[d]!!) }) {
                 if (mode == M_BN) avroKey(d) else { flush(); commit(d.toString()) }
             })
@@ -573,12 +578,19 @@ class KeyboardService : InputMethodService() {
     }
 
     private fun buildNum() {
+        // One digit per key, so the face stays readable at any size.
+        val twoLine = prefs.numBangla && prefs.numLatinHint
+        val h = prefs.keyHeight + (if (twoLine) 6 else 2)
         listOf("123-", "456+", "789*", ".0/").forEach { s ->
             val r = row()
             s.forEach { c ->
                 val bn = prefs.numBangla && c.isDigit()
-                val lb = if (bn) "$c\n${BN_DIGITS[c - '0']}" else c.toString()
-                r.addView(key(lb, 1f, th.key, (prefs.keyHeight + 6)) {
+                val lb = when {
+                    !bn -> c.toString()
+                    prefs.numLatinHint -> "$c\n${BN_DIGITS[c - '0']}"
+                    else -> BN_DIGITS[c - '0'].toString()
+                }
+                r.addView(key(lb, 1f, th.key, h) {
                     flush()
                     commit(if (bn) BN_DIGITS[c - '0'].toString() else c.toString())
                 })
@@ -586,13 +598,11 @@ class KeyboardService : InputMethodService() {
             keysBox.addView(r)
         }
         val b = row()
-        b.addView(key("ABC", 1.3f, th.fn) { mode = lastMode; build() })
-        b.addView(key("০১২/123", 1.3f, th.fn, ts = 15f) { prefs.numBangla = !prefs.numBangla; build() })
-        b.addView(key("◀", 0.8f, th.fn) { moveCursor(true) })
-        b.addView(key("space", 2.0f, spaceTint()) { space() })
-        b.addView(key("▶", 0.8f, th.fn) { moveCursor(false) })
-        b.addView(backspaceKey(1.3f))
-        b.addView(key("↵", 1.2f, th.fn) { enter() })
+        b.addView(key("ABC", 1.4f, th.fn) { mode = lastMode; build() })
+        b.addView(key("০১২/123", 1.5f, th.fn, ts = 15f) { prefs.numBangla = !prefs.numBangla; build() })
+        b.addView(key("space", 3.0f, spaceTint()) { space() })
+        b.addView(backspaceKey(1.4f))
+        b.addView(key("↵", 1.4f, th.fn) { enter() })
         keysBox.addView(b)
     }
 
@@ -617,9 +627,7 @@ class KeyboardService : InputMethodService() {
         b.addView(key(if (symPage == 0) "১/২" else "২/২", 1.1f, th.accent, ts = 15f) {
             symPage = 1 - symPage; build()
         })
-        b.addView(key("◀", 0.8f, th.fn) { moveCursor(true) })
-        b.addView(key("space", 2.0f, spaceTint()) { space() })
-        b.addView(key("▶", 0.8f, th.fn) { moveCursor(false) })
+        b.addView(key("space", 3.0f, spaceTint()) { space() })
         b.addView(backspaceKey(1.3f))
         b.addView(key("↵", 1.2f, th.fn) { enter() })
         keysBox.addView(b)
@@ -630,14 +638,16 @@ class KeyboardService : InputMethodService() {
         val b = row()
         // The globe sits at the very bottom-left. The full stop now sits on the RIGHT,
         // straight after the question mark, as asked.
-        b.addView(key("🌐", 1.0f, th.accent, ts = 16f) { switchLang() })
-        b.addView(key(if (bn) "১২৩" else "123", 1.4f, th.fn) { mode = M_NUM; build() })
-        b.addView(key(",", 1.3f) { punct(",") })
-        b.addView(key(spaceLabel(), 3.0f, spaceTint(), hold = { switchLang() }) { space() })
-        b.addView(key("?", 0.85f) { punct("?") })
-        b.addView(key(if (bn) "।" else ".", 0.85f) { punct(if (bn) "।" else ".") })
-        b.addView(key("!", 0.85f) { punct("!") })
-        b.addView(key("↵", 1.15f, th.fn) { enter() })
+        b.addView(key("🌐", 1.1f, th.accent, ts = 16f) { switchLang() })
+        b.addView(key(if (bn) "১২৩" else "123", 1.5f, th.fn) { mode = M_NUM; build() })
+        b.addView(key(",", 1.5f) { punct(",") })
+        b.addView(key(spaceLabel(), 2.6f, spaceTint(), hold = { switchLang() }) { space() })
+        b.addView(key("?", 0.8f) { punct("?") })
+        // Bangla gets the dari AND a plain full stop, side by side after the question mark.
+        if (bn) b.addView(key("।", 0.8f) { punct("।") })
+        b.addView(key(".", 0.8f) { punct(".") })
+        b.addView(key("!", 0.8f) { punct("!") })
+        b.addView(key("↵", 1.1f, th.fn) { enter() })
         return b
     }
 

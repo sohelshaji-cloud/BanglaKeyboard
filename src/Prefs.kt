@@ -86,6 +86,11 @@ class Prefs(ctx: Context) {
         get() = sp.getInt("fontScale", 100)
         set(v) { sp.edit().putInt("fontScale", v).apply() }
 
+    /** Show the Latin digit next to the Bengali one on the number keys ("1 / ১"). */
+    var numLatinHint: Boolean
+        get() = sp.getBoolean("numLatin", false)
+        set(v) { sp.edit().putBoolean("numLatin", v).apply() }
+
     /** Show the Bengali letter under each Latin key in the Bangla (Avro) keyboard. */
     var bnHint: Boolean
         get() = sp.getBoolean("bnhint", false)
