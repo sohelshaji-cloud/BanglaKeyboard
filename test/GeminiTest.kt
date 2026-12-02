@@ -147,11 +147,21 @@ class GeminiTest {
     }
 
     @Test
+    fun aSpentQuotaIsMarkedSoTheNextKeyIsTried() {
+        val e = Gemini.errFor(429, "gemini-flash-latest")
+        assertEquals(true, e.quota)
+        assertEquals(true, e.retryable)
+        assertEquals(false, e.notFound)
+        assertEquals(true, e.msg.contains("429"))
+    }
+
+    @Test
     fun aBadKeyIsNotRetriedAndNotBlamedOnTheModel() {
-        for (code in intArrayOf(400, 401, 403, 429)) {
+        for (code in intArrayOf(400, 401, 403)) {
             val e = Gemini.errFor(code, "gemini-flash-latest")
             assertEquals(false, e.retryable)
             assertEquals(false, e.notFound)
+            assertEquals(false, e.quota)
             assertEquals(true, e.msg.contains("$code"))
         }
     }

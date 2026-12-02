@@ -10,8 +10,12 @@ class ApiErr(
     val msg: String,
     /** The model name does not exist any more — another name is worth trying. */
     val notFound: Boolean = false,
-    /** The server is busy (5xx). The request was fine, so retrying usually works. */
-    val retryable: Boolean = false
+    /** Another key, or another moment, may well work: the request itself was fine. */
+    val retryable: Boolean = false,
+    /** How long to wait before repeating this exact request. */
+    val waitMs: Long = 900L,
+    /** This key has run out of free quota — the only real answer is a different key. */
+    val quota: Boolean = false
 ) : Exception(msg)
 
 /**
@@ -42,16 +46,20 @@ object Gemini {
     /** The message for an HTTP status, shared by both request kinds. */
     fun errFor(code: Int, model: String): ApiErr = when {
         code == 404 -> ApiErr("⚠️ মডেল '$model' আর নেই", notFound = true)
-        code == 429 -> ApiErr("⚠️ আপনার API-র সীমা শেষ হয়েছে (429)")
+        code == 429 -> ApiErr(
+            "⚠️ এই API কী-র সীমা শেষ (429)। সেটিংসে আরেকটা কী যোগ করুন, " +
+                "নয়তো কিছুক্ষণ পরে আবার চেষ্টা করুন।",
+            retryable = true, waitMs = 1500L, quota = true)
         code == 400 || code == 401 || code == 403 -> ApiErr("⚠️ API কী ভুল বা মেয়াদ শেষ ($code)")
-        isBusy(code) -> ApiErr("⚠️ AI সার্ভার এখন ব্যস্ত ($code) — একটু পরে আবার চেষ্টা করুন", retryable = true)
+        isBusy(code) -> ApiErr("⚠️ AI সার্ভার এখন ব্যস্ত ($code) — একটু পরে আবার চেষ্টা করুন",
+            retryable = true, waitMs = 900L)
         else -> ApiErr("⚠️ সার্ভার ত্রুটি ($code)")
     }
 
     /**
-     * Run one attempt, giving a busy server a second and third chance with a growing
-     * pause. Anything that is not a busy-server error is returned to the caller straight
-     * away, because repeating it would fail the same way.
+     * Run one attempt, giving a busy or rate-limited server a second chance after a
+     * pause. Anything else is handed straight back, because repeating it fails the same
+     * way every time.
      */
     private fun <T> attempt(tries: Int, block: () -> T): T {
         var last: ApiErr? = null
@@ -62,11 +70,45 @@ object Gemini {
                 last = e
                 if (!e.retryable) throw e
                 if (i < tries - 1) {
-                    try { Thread.sleep(900L * (i + 1)) } catch (x: InterruptedException) {}
+                    try { Thread.sleep(e.waitMs * (i + 1)) } catch (x: InterruptedException) {}
                 }
             }
         }
         throw last ?: ApiErr("⚠️ সার্ভার ত্রুটি")
+    }
+
+    /**
+     * Try every key against every usable model name.
+     *
+     * A key carries its own quota, so the moment one comes back 429 the useful move is
+     * the next key, not another model name — which is why the two loops are nested this
+     * way round. A retired model name, by contrast, is about the name, so that one walks
+     * the list. Discovery through `/v1beta/models` is the last resort.
+     */
+    private fun <T> run(keys: List<String>, model: String, call: (String, String) -> T): T {
+        var last: ApiErr? = null
+        val names = (listOf(model) + FALLBACKS).filter { it.isNotBlank() }.distinct()
+        for (k in keys) {
+            for (m in names) {
+                try {
+                    return attempt(2) { call(k, m) }
+                } catch (e: ApiErr) {
+                    last = e
+                    if (e.notFound) continue     // the name is gone — try the next name
+                    break                        // quota or a bad key — try the next key
+                }
+            }
+        }
+        for (k in keys) {
+            val auto = try { bestModel(k) } catch (e: Exception) { null } ?: continue
+            if (auto in names) continue
+            try {
+                return attempt(2) { call(k, auto) }
+            } catch (e: ApiErr) {
+                last = e
+            }
+        }
+        throw last ?: ApiErr("⚠️ কোনো API কী কাজ করল না")
     }
 
     /**
@@ -121,32 +163,13 @@ object Gemini {
 
     /**
      * Correct the spelling of a dictated sentence, never translating it.
-     * Walks the configured model, the known-good list, then live discovery.
+     *
+     * Takes every key the user has saved, so a key whose quota is spent is simply skipped.
      */
-    fun fix(key: String, model: String, text: String, lang: String): String {
-        var last: ApiErr? = null
-        val tried = ArrayList<String>()
-        for (m in (listOf(model) + FALLBACKS).distinct()) {
-            if (m.isBlank()) continue
-            tried.add(m)
-            try {
-                return attempt(3) { call(key, m, text) }
-            } catch (e: ApiErr) {
-                last = e
-                // A retired model name and a busy server are both worth another name;
-                // a bad key or a spent quota fails the same way on every model.
-                if (!e.notFound && !e.retryable) throw e
-            }
-        }
-        val auto = try { bestModel(key) } catch (e: Exception) { null }
-        if (auto != null && auto !in tried) {
-            try {
-                return attempt(2) { call(key, auto, text) }
-            } catch (e: ApiErr) {
-                last = e
-            }
-        }
-        throw last ?: ApiErr("⚠️ কোনো সচল মডেল পাওয়া গেল না — API কী দেখুন")
+    fun fix(keys: List<String>, model: String, text: String): String {
+        val good = keys.filter { it.isNotBlank() }
+        if (good.isEmpty()) throw ApiErr("⚠️ আগে সেটিংসে API কী বসান")
+        return run(good, model) { k, m -> call(k, m, text) }
     }
 
     /**
@@ -183,32 +206,14 @@ object Gemini {
     /**
      * Turn a recorded clip into text.
      *
-     * This is what makes voice typing work in every language on a phone whose own
-     * recogniser cannot detect languages at all (Android 13 and older) — the audio goes
-     * straight to the model instead of through `SpeechRecognizer`.
+     * This is what makes voice typing work in every language, and in mixed sentences, on a
+     * phone whose own recogniser takes one language per request and settles on English —
+     * the audio goes straight to the model instead of through `SpeechRecognizer`.
      */
-    fun transcribe(key: String, model: String, wavBase64: String): String {
-        var last: ApiErr? = null
-        val tried = ArrayList<String>()
-        for (m in (listOf(model) + FALLBACKS).distinct()) {
-            if (m.isBlank()) continue
-            tried.add(m)
-            try {
-                return attempt(3) { callAudio(key, m, wavBase64) }
-            } catch (e: ApiErr) {
-                last = e
-                if (!e.notFound && !e.retryable) throw e
-            }
-        }
-        val auto = try { bestModel(key) } catch (e: Exception) { null }
-        if (auto != null && auto !in tried) {
-            try {
-                return attempt(2) { callAudio(key, auto, wavBase64) }
-            } catch (e: ApiErr) {
-                last = e
-            }
-        }
-        throw last ?: ApiErr("⚠️ কোনো সচল মডেল পাওয়া গেল না — API কী দেখুন")
+    fun transcribe(keys: List<String>, model: String, wavBase64: String): String {
+        val good = keys.filter { it.isNotBlank() }
+        if (good.isEmpty()) throw ApiErr("⚠️ আগে সেটিংসে API কী বসান")
+        return run(good, model) { k, m -> callAudio(k, m, wavBase64) }
     }
 
     private fun callAudio(key: String, model: String, wavBase64: String): String {

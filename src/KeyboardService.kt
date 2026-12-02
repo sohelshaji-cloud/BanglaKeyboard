@@ -1174,13 +1174,23 @@ class KeyboardService : InputMethodService() {
                     ui.post { status.text = "🤖 লেখা হচ্ছে…" }
                     try {
                         val b64 = Base64.encodeToString(Wav.of(clip, AI_RATE, 1), Base64.NO_WRAP)
-                        val text = Gemini.transcribe(prefs.key, prefs.model, b64)
+                        val text = Gemini.transcribe(prefs.keyList, prefs.model, b64)
                         ui.post {
                             voiceTag = Voice.scriptTag(text)
                             voiceCommit(text)
                         }
                     } catch (e: ApiErr) {
-                        ui.post { toast(e.msg) }
+                        ui.post {
+                            toast(e.msg)
+                            // Out of quota with no other key: rather than leaving the user
+                            // with a keyboard that types nothing, drop to the phone's own
+                            // recogniser on a fixed language so dictation still works.
+                            if (e.quota && prefs.keyList.size == 1) {
+                                prefs.voiceMode = Voice.MODE_FIXED
+                                prefs.voiceLang = "bn-BD"
+                                toast("🎤 ফোনের রেকগনাইজারে বদলে দিলাম (বাংলা) — তখনও লিখতে পারবেন")
+                            }
+                        }
                         break
                     } catch (e: Exception) {
                         ui.post { toast("⚠️ ইন্টারনেট নেই বা ত্রুটি") }
@@ -1332,12 +1342,11 @@ class KeyboardService : InputMethodService() {
     }
 
     private fun handle(text: String) {
-        val key = prefs.key
-        if (key.isBlank()) { voiceCommit(text); return }
-        val lang = LANGNAMES[mode]
+        val keys = prefs.keyList
+        if (keys.isEmpty()) { voiceCommit(text); return }
         Thread {
             try {
-                val fixed = Gemini.fix(key, prefs.model, text, lang)
+                val fixed = Gemini.fix(keys, prefs.model, text)
                 ui.post { voiceCommit(fixed) }
             } catch (e: ApiErr) {
                 ui.post { toast(e.msg); voiceCommit(text) }

@@ -50,15 +50,15 @@ class MainActivity : Activity() {
      * Ask Gemini a tiny question with the key the user typed, so they find out whether
      * the key actually works instead of guessing why voice correction does nothing.
      */
-    private fun testKey(k: String, m: String) {
-        if (k.isBlank()) {
+    private fun testKey(ks: List<String>, m: String) {
+        if (ks.all { it.isBlank() }) {
             Toast.makeText(this, "আগে API কী বসান", Toast.LENGTH_LONG).show()
             return
         }
         Toast.makeText(this, "যাচাই করা হচ্ছে…", Toast.LENGTH_SHORT).show()
         Thread {
             val msg = try {
-                val out = Gemini.fix(k, m, "hello wrld", "English")
+                val out = Gemini.fix(ks, m, "hello wrld")
                 val used = Gemini.lastModel
                 // If the model that worked is not the one configured, save it so voice
                 // correction keeps working instead of retrying a retired name forever.
@@ -112,24 +112,29 @@ class MainActivity : Activity() {
         head.addView(rowA)
 
         val key = EditText(this)
-        key.hint = "Gemini API কী (ভয়েস বানান ঠিক করতে, ঐচ্ছিক)"
-        key.setText(prefs.key)
+        key.hint = "Gemini API কী — একাধিক হলে প্রতি লাইনে একটা"
+        key.gravity = android.view.Gravity.TOP
+        key.minLines = 2
+        key.inputType = android.text.InputType.TYPE_CLASS_TEXT or
+            android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        key.setText(prefs.keys)
         val model = EditText(this)
         model.hint = "মডেল"
         model.setText(prefs.model)
         head.addView(key)
         head.addView(model)
         head.addView(btn("সেভ করুন") {
-            prefs.key = key.text.toString().trim()
+            prefs.keys = key.text.toString()
             prefs.model = model.text.toString().trim().ifEmpty { "gemini-flash-latest" }
-            Toast.makeText(this, "সেভ হয়েছে", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "সেভ হয়েছে (${prefs.keyList.size}টি কী)", Toast.LENGTH_SHORT).show()
         })
         head.addView(btn("🔍 API কী যাচাই করুন") {
-            val k = key.text.toString().trim()
+            val ks = key.text.toString().split(',', '\n', '\r', '\t')
+                .map { it.trim() }.filter { it.isNotEmpty() }
             val m = model.text.toString().trim().ifEmpty { "gemini-flash-latest" }
-            prefs.key = k
+            prefs.keys = key.text.toString()
             prefs.model = m
-            testKey(k, m)
+            testKey(ks, m)
         })
 
         q = EditText(this)
@@ -425,7 +430,7 @@ class MainActivity : Activity() {
         head("🎤 ভয়েস টাইপিং — কোন ভাষায় লিখবে")
         val vmodes = listOf(
             "কিবোর্ডের পাতা অনুযায়ী (সবচেয়ে নির্ভরযোগ্য)",
-            "ফোন নিজে শনাক্ত করবে",
+            "ফোন নিজে শনাক্ত করবে (কিছু ফোনে কাজ করে না)",
             "সবসময় একটি নির্দিষ্ট ভাষা",
             "🤖 AI দিয়ে (সব ভাষা — API কী লাগবে)")
         val vrg = RadioGroup(this)
@@ -462,6 +467,9 @@ class MainActivity : Activity() {
         note("🤖 ৪ নম্বর — অডিওটা সোজা AI-কে পাঠানো হয়, তাই বাংলা-ইংরেজি মিশিয়ে বললেও " +
             "যে ভাষায় বলেছেন সেই ভাষাতেই লেখে। আগে উপরে Gemini API কী বসিয়ে নিন " +
             "ও \"যাচাই করুন\" চেপে দেখে নিন। কী না থাকলে নিজে থেকেই ফোনের রেকগনাইজারে ফিরে যায়।")
+        note("🔑 Gemini-র ফ্রি কী-তে দিনে সীমিতবার চলে, তাই ভারী ব্যবহারে \"সীমা শেষ (429)\" " +
+            "আসতে পারে। উপরে আরেকটা কী যোগ করে রাখুন — একটা ফুরালে অ্যাপ নিজেই পরেরটায় চলে যায়। " +
+            "নতুন কী: aistudio.google.com/apikey — নতুন প্রজেক্টে বানালে আলাদা সীমা পাবেন।")
         note("২ নম্বরে (ফোন নিজে শনাক্ত) কোন কোন ভাষা চিনবে:")
         val chosen = prefs.voiceLangs.split(",").map { it.trim() }
             .filter { it.isNotEmpty() }.toMutableSet()

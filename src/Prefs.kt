@@ -69,9 +69,23 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("nbangla", false)
         set(v) { sp.edit().putBoolean("nbangla", v).apply() }
 
-    var key: String
-        get() = sp.getString("key", "") ?: ""
-        set(v) { sp.edit().putString("key", v).apply() }
+    /**
+     * Gemini API keys, one per line (or comma separated).
+     *
+     * A free key carries a daily quota, and dictation eats it quickly. Keeping more than
+     * one here means the app simply moves to the next key the moment one answers 429,
+     * instead of the user being stuck until tomorrow.
+     */
+    var keys: String
+        get() = sp.getString("keys", sp.getString("key", "") ?: "") ?: ""
+        set(v) { sp.edit().putString("keys", v).apply() }
+
+    /** The saved keys as a clean list, blanks and stray whitespace removed. */
+    val keyList: List<String>
+        get() = keys.split(',', '\n', '\r', '\t').map { it.trim() }.filter { it.isNotEmpty() }
+
+    /** The first key — used wherever only "is AI available at all?" matters. */
+    val key: String get() = keyList.firstOrNull() ?: ""
 
     var model: String
         get() = sp.getString("model", "gemini-flash-latest") ?: "gemini-flash-latest"
