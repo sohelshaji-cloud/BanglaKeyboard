@@ -104,4 +104,45 @@ class GeminiTest {
         assertEquals(true, p.contains("never translate"))
         assertEquals(true, p.contains("only the transcript"))
     }
+
+    /* ------------------------------------------------------------ failure handling */
+
+    @Test
+    fun fiveHundredsCountAsBusyAndWorthRetrying() {
+        // A 503 means Google is overloaded, not that the request was wrong. Reporting it
+        // as a plain failure (the shipped behaviour) made the user think the key was bad.
+        assertEquals(true, Gemini.isBusy(500))
+        assertEquals(true, Gemini.isBusy(502))
+        assertEquals(true, Gemini.isBusy(503))
+        assertEquals(true, Gemini.isBusy(504))
+        assertEquals(false, Gemini.isBusy(404))
+        assertEquals(false, Gemini.isBusy(429))
+        assertEquals(false, Gemini.isBusy(400))
+    }
+
+    @Test
+    fun aBusyServerIsMarkedRetryableAndSaysSo() {
+        val e = Gemini.errFor(503, "gemini-flash-latest")
+        assertEquals(true, e.retryable)
+        assertEquals(false, e.notFound)
+        assertEquals(true, e.msg.contains("503"))
+    }
+
+    @Test
+    fun aRetiredModelIsMarkedNotFoundSoTheNextNameIsTried() {
+        val e = Gemini.errFor(404, "gemini-2.5-flash")
+        assertEquals(true, e.notFound)
+        assertEquals(false, e.retryable)
+        assertEquals(true, e.msg.contains("gemini-2.5-flash"))
+    }
+
+    @Test
+    fun aBadKeyIsNotRetriedAndNotBlamedOnTheModel() {
+        for (code in intArrayOf(400, 401, 403, 429)) {
+            val e = Gemini.errFor(code, "gemini-flash-latest")
+            assertEquals(false, e.retryable)
+            assertEquals(false, e.notFound)
+            assertEquals(true, e.msg.contains("$code"))
+        }
+    }
 }

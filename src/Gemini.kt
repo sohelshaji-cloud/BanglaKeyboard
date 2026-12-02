@@ -6,7 +6,13 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** A failure worth showing the user verbatim. */
-class ApiErr(val msg: String, val notFound: Boolean = false) : Exception(msg)
+class ApiErr(
+    val msg: String,
+    /** The model name does not exist any more — another name is worth trying. */
+    val notFound: Boolean = false,
+    /** The server is busy (5xx). The request was fine, so retrying usually works. */
+    val retryable: Boolean = false
+) : Exception(msg)
 
 /**
  * Voice-dictation cleanup via Gemini.
@@ -26,6 +32,42 @@ object Gemini {
     /** The model the last successful call used, so the UI can save it. */
     @Volatile
     var lastModel: String = ""
+
+    /**
+     * 5xx means Google's side is overloaded or briefly down — nothing is wrong with the
+     * request, so it is worth trying again (and worth trying another model).
+     */
+    fun isBusy(code: Int): Boolean = code == 500 || code == 502 || code == 503 || code == 504
+
+    /** The message for an HTTP status, shared by both request kinds. */
+    fun errFor(code: Int, model: String): ApiErr = when {
+        code == 404 -> ApiErr("⚠️ মডেল '$model' আর নেই", notFound = true)
+        code == 429 -> ApiErr("⚠️ আপনার API-র সীমা শেষ হয়েছে (429)")
+        code == 400 || code == 401 || code == 403 -> ApiErr("⚠️ API কী ভুল বা মেয়াদ শেষ ($code)")
+        isBusy(code) -> ApiErr("⚠️ AI সার্ভার এখন ব্যস্ত ($code) — একটু পরে আবার চেষ্টা করুন", retryable = true)
+        else -> ApiErr("⚠️ সার্ভার ত্রুটি ($code)")
+    }
+
+    /**
+     * Run one attempt, giving a busy server a second and third chance with a growing
+     * pause. Anything that is not a busy-server error is returned to the caller straight
+     * away, because repeating it would fail the same way.
+     */
+    private fun <T> attempt(tries: Int, block: () -> T): T {
+        var last: ApiErr? = null
+        for (i in 0 until tries) {
+            try {
+                return block()
+            } catch (e: ApiErr) {
+                last = e
+                if (!e.retryable) throw e
+                if (i < tries - 1) {
+                    try { Thread.sleep(900L * (i + 1)) } catch (x: InterruptedException) {}
+                }
+            }
+        }
+        throw last ?: ApiErr("⚠️ সার্ভার ত্রুটি")
+    }
 
     /**
      * Choose a usable model from a `/v1beta/models` response body.
@@ -88,18 +130,18 @@ object Gemini {
             if (m.isBlank()) continue
             tried.add(m)
             try {
-                return call(key, m, text)
+                return attempt(3) { call(key, m, text) }
             } catch (e: ApiErr) {
                 last = e
-                // Only a missing model is worth trying another name for; a bad key or a
-                // spent quota will fail the same way on every model.
-                if (!e.notFound) throw e
+                // A retired model name and a busy server are both worth another name;
+                // a bad key or a spent quota fails the same way on every model.
+                if (!e.notFound && !e.retryable) throw e
             }
         }
         val auto = try { bestModel(key) } catch (e: Exception) { null }
         if (auto != null && auto !in tried) {
             try {
-                return call(key, auto, text)
+                return attempt(2) { call(key, auto, text) }
             } catch (e: ApiErr) {
                 last = e
             }
@@ -146,16 +188,16 @@ object Gemini {
             if (m.isBlank()) continue
             tried.add(m)
             try {
-                return callAudio(key, m, wavBase64)
+                return attempt(3) { callAudio(key, m, wavBase64) }
             } catch (e: ApiErr) {
                 last = e
-                if (!e.notFound) throw e
+                if (!e.notFound && !e.retryable) throw e
             }
         }
         val auto = try { bestModel(key) } catch (e: Exception) { null }
         if (auto != null && auto !in tried) {
             try {
-                return callAudio(key, auto, wavBase64)
+                return attempt(2) { callAudio(key, auto, wavBase64) }
             } catch (e: ApiErr) {
                 last = e
             }
@@ -175,13 +217,7 @@ object Gemini {
         val body = audioBody(TRANSCRIBE_PROMPT, wavBase64)
         c.outputStream.use { it.write(body.toByteArray()) }
         val code = c.responseCode
-        when (code) {
-            200 -> {}
-            404 -> throw ApiErr("⚠️ মডেল '$model' আর নেই", notFound = true)
-            429 -> throw ApiErr("⚠️ আপনার API-র সীমা শেষ হয়েছে (429)")
-            400, 401, 403 -> throw ApiErr("⚠️ API কী ভুল বা মেয়াদ শেষ ($code)")
-            else -> throw ApiErr("⚠️ সার্ভার ত্রুটি ($code)")
-        }
+        if (code != 200) throw errFor(code, model)
         val resp = c.inputStream.bufferedReader().readText()
         lastModel = model
         return parseText(resp)
@@ -205,13 +241,7 @@ object Gemini {
             JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
         c.outputStream.use { it.write(body.toString().toByteArray()) }
         val code = c.responseCode
-        when (code) {
-            200 -> {}
-            404 -> throw ApiErr("⚠️ মডেল '$model' আর নেই", notFound = true)
-            429 -> throw ApiErr("⚠️ আপনার API-র সীমা শেষ হয়েছে (429)")
-            400, 401, 403 -> throw ApiErr("⚠️ API কী ভুল বা মেয়াদ শেষ ($code)")
-            else -> throw ApiErr("⚠️ সার্ভার ত্রুটি ($code)")
-        }
+        if (code != 200) throw errFor(code, model)
         val resp = c.inputStream.bufferedReader().readText()
         lastModel = model
         return parseText(resp)
