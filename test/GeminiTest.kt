@@ -77,4 +77,31 @@ class GeminiTest {
         assertEquals(true, Gemini.FALLBACKS.isNotEmpty())
         assertEquals(true, Gemini.FALLBACKS.contains("gemini-flash-latest"))
     }
+
+    /* ------------------------------------------------------------ audio dictation */
+
+    @Test
+    fun audioBodyCarriesTheClipAsInlineWavData() {
+        val body = org.json.JSONObject(Gemini.audioBody("TRANSCRIBE", "QUJD"))
+        val parts = body.getJSONArray("contents").getJSONObject(0).getJSONArray("parts")
+        assertEquals("TRANSCRIBE", parts.getJSONObject(0).getString("text"))
+        val inline = parts.getJSONObject(1).getJSONObject("inline_data")
+        assertEquals("audio/wav", inline.getString("mime_type"))
+        assertEquals("QUJD", inline.getString("data"))
+    }
+
+    @Test
+    fun parseTextReadsTheFirstCandidateAndTrimsIt() {
+        val resp = """{"candidates":[{"content":{"parts":[{"text":"  আমি ভালো আছি  "}]}}]}"""
+        assertEquals("আমি ভালো আছি", Gemini.parseText(resp))
+    }
+
+    @Test
+    fun theTranscribePromptForbidsTranslatingAndAnswering() {
+        // The whole point is that English stays English and Bengali stays Bengali, and
+        // that the model writes the words down instead of replying to them.
+        val p = Gemini.TRANSCRIBE_PROMPT.lowercase()
+        assertEquals(true, p.contains("never translate"))
+        assertEquals(true, p.contains("only the transcript"))
+    }
 }

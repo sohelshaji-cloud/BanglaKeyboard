@@ -88,7 +88,10 @@ class Prefs(ctx: Context) {
 
     /** Voice typing: which language to dictate in — see Voice.MODE_*. */
     var voiceMode: Int
-        get() = sp.getInt("voiceMode", Voice.MODE_PAGE)
+        // Phones that can detect languages start in auto; older ones start on the
+        // keyboard page, which is the only thing that is always reliable there.
+        get() = sp.getInt("voiceMode",
+            if (android.os.Build.VERSION.SDK_INT >= 34) Voice.MODE_AUTO else Voice.MODE_PAGE)
         set(v) { sp.edit().putInt("voiceMode", v).apply() }
 
     /** The one language used when voiceMode is Voice.MODE_FIXED. */

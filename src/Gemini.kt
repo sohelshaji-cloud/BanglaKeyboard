@@ -107,6 +107,86 @@ object Gemini {
         throw last ?: ApiErr("⚠️ কোনো সচল মডেল পাওয়া গেল না — API কী দেখুন")
     }
 
+    /** The instruction sent with a recorded clip. */
+    const val TRANSCRIBE_PROMPT =
+        "Transcribe this recording exactly as it was spoken. The speaker may use Bengali, " +
+        "English, Korean, Hindi, Arabic or Urdu, and may mix them in one sentence. Write the " +
+        "text in the SAME language that was actually spoken — never translate it, never answer " +
+        "it, never add a comment. Reply with only the transcript, punctuated normally."
+
+    /**
+     * Build the request body for an audio transcription. Pure, so the exact JSON shape
+     * (which Gemini is strict about) can be unit tested.
+     */
+    fun audioBody(prompt: String, wavBase64: String): String =
+        JSONObject().put("contents", JSONArray().put(
+            JSONObject().put("parts", JSONArray()
+                .put(JSONObject().put("text", prompt))
+                .put(JSONObject().put("inline_data", JSONObject()
+                    .put("mime_type", "audio/wav")
+                    .put("data", wavBase64)))))).toString()
+
+    /** Pull the answer text out of a generateContent response. Pure. */
+    fun parseText(resp: String): String =
+        JSONObject(resp).getJSONArray("candidates").getJSONObject(0)
+            .getJSONObject("content").getJSONArray("parts").getJSONObject(0)
+            .getString("text").trim()
+
+    /**
+     * Turn a recorded clip into text.
+     *
+     * This is what makes voice typing work in every language on a phone whose own
+     * recogniser cannot detect languages at all (Android 13 and older) — the audio goes
+     * straight to the model instead of through `SpeechRecognizer`.
+     */
+    fun transcribe(key: String, model: String, wavBase64: String): String {
+        var last: ApiErr? = null
+        val tried = ArrayList<String>()
+        for (m in (listOf(model) + FALLBACKS).distinct()) {
+            if (m.isBlank()) continue
+            tried.add(m)
+            try {
+                return callAudio(key, m, wavBase64)
+            } catch (e: ApiErr) {
+                last = e
+                if (!e.notFound) throw e
+            }
+        }
+        val auto = try { bestModel(key) } catch (e: Exception) { null }
+        if (auto != null && auto !in tried) {
+            try {
+                return callAudio(key, auto, wavBase64)
+            } catch (e: ApiErr) {
+                last = e
+            }
+        }
+        throw last ?: ApiErr("⚠️ কোনো সচল মডেল পাওয়া গেল না — API কী দেখুন")
+    }
+
+    private fun callAudio(key: String, model: String, wavBase64: String): String {
+        val c = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
+            .openConnection() as HttpURLConnection
+        c.requestMethod = "POST"
+        c.setRequestProperty("Content-Type", "application/json")
+        c.setRequestProperty("x-goog-api-key", key)
+        c.connectTimeout = 10000
+        c.readTimeout = 45000
+        c.doOutput = true
+        val body = audioBody(TRANSCRIBE_PROMPT, wavBase64)
+        c.outputStream.use { it.write(body.toByteArray()) }
+        val code = c.responseCode
+        when (code) {
+            200 -> {}
+            404 -> throw ApiErr("⚠️ মডেল '$model' আর নেই", notFound = true)
+            429 -> throw ApiErr("⚠️ আপনার API-র সীমা শেষ হয়েছে (429)")
+            400, 401, 403 -> throw ApiErr("⚠️ API কী ভুল বা মেয়াদ শেষ ($code)")
+            else -> throw ApiErr("⚠️ সার্ভার ত্রুটি ($code)")
+        }
+        val resp = c.inputStream.bufferedReader().readText()
+        lastModel = model
+        return parseText(resp)
+    }
+
     private fun call(key: String, model: String, text: String): String {
         val c = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
             .openConnection() as HttpURLConnection
@@ -134,7 +214,6 @@ object Gemini {
         }
         val resp = c.inputStream.bufferedReader().readText()
         lastModel = model
-        return JSONObject(resp).getJSONArray("candidates").getJSONObject(0)
-            .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text").trim()
+        return parseText(resp)
     }
 }

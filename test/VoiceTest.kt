@@ -58,6 +58,30 @@ class VoiceTest {
         assertEquals("bn-BD", Voice.requestLang(Voice.MODE_FIXED, "bn-BD", "", true, true))
     }
 
+    /* ------------------------------------------------------------- the AI dictation path */
+
+    @Test
+    fun aiModeIsUsedOnlyWhenAKeyIsPresent() {
+        // Without a key there is nothing to call, so the phone's own recogniser runs
+        // instead of the microphone silently doing nothing.
+        assertTrue(Voice.usesAi(Voice.MODE_AI, true))
+        assertFalse(Voice.usesAi(Voice.MODE_AI, false))
+    }
+
+    @Test
+    fun onlyAiModeTakesTheMicrophoneOver() {
+        assertFalse(Voice.usesAi(Voice.MODE_PAGE, true))
+        assertFalse(Voice.usesAi(Voice.MODE_AUTO, true))
+        assertFalse(Voice.usesAi(Voice.MODE_FIXED, true))
+    }
+
+    @Test
+    fun aiModeStillHasASensibleLanguageForTheFallbackRecogniser() {
+        // If the request fails we drop back to the OS recogniser, so it must have a
+        // language — the keyboard page is always a valid answer.
+        assertEquals("en-US", Voice.requestLang(Voice.MODE_AI, "en-US", "", false, true))
+    }
+
     /* ------------------------------------------------------- the detected-language flag */
 
     @Test

@@ -20,6 +20,16 @@ object Voice {
     const val MODE_FIXED = 2
 
     /**
+     * Record the clip and let Gemini write it down. The only way to get true
+     * multi-language dictation on a phone whose own recogniser cannot detect languages
+     * (Android 13 and older) — it needs an API key.
+     */
+    const val MODE_AI = 3
+
+    /** True when this mode needs the microphone recorded rather than the OS recogniser. */
+    fun usesAi(mode: Int, hasKey: Boolean): Boolean = mode == MODE_AI && hasKey
+
+    /**
      * Which BCP-47 tag to hand the recogniser. An empty string means "no hint — you
      * decide", which is what language detection wants.
      *

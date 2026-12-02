@@ -422,7 +422,8 @@ class MainActivity : Activity() {
         val vmodes = listOf(
             "কিবোর্ডের পাতা অনুযায়ী (সবচেয়ে নির্ভরযোগ্য)",
             "ফোন নিজে শনাক্ত করবে",
-            "সবসময় একটি নির্দিষ্ট ভাষা")
+            "সবসময় একটি নির্দিষ্ট ভাষা",
+            "🤖 AI দিয়ে (সব ভাষা — API কী লাগবে)")
         val vrg = RadioGroup(this)
         vrg.orientation = RadioGroup.VERTICAL
         vmodes.forEachIndexed { i, n ->
@@ -454,6 +455,9 @@ class MainActivity : Activity() {
             frg.addView(rb)
         }
         col.addView(frg)
+        note("🤖 ৪ নম্বর — অডিওটা সোজা AI-কে পাঠানো হয়, তাই বাংলা-ইংরেজি মিশিয়ে বললেও " +
+            "যে ভাষায় বলেছেন সেই ভাষাতেই লেখে। আগে উপরে Gemini API কী বসিয়ে নিন " +
+            "ও \"যাচাই করুন\" চেপে দেখে নিন। কী না থাকলে নিজে থেকেই ফোনের রেকগনাইজারে ফিরে যায়।")
         note("২ নম্বরে (ফোন নিজে শনাক্ত) কোন কোন ভাষা চিনবে:")
         val chosen = prefs.voiceLangs.split(",").map { it.trim() }
             .filter { it.isNotEmpty() }.toMutableSet()

@@ -12,6 +12,9 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.inputmethodservice.InputMethodService
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -23,6 +26,7 @@ import android.speech.SpeechRecognizer
 import android.text.InputType
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
+import android.util.Base64
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.SoundEffectConstants
@@ -36,6 +40,7 @@ import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
@@ -48,6 +53,9 @@ class KeyboardService : InputMethodService() {
         const val M_KO = 2
         const val M_NUM = 3
         const val M_SYM = 4
+
+        /** Sample rate for the AI dictation clip — speech models want 16 kHz mono. */
+        const val AI_RATE = 16000
 
         /**
          * Languages offered to the phone's recogniser for automatic detection. Bengali,
@@ -133,6 +141,12 @@ class KeyboardService : InputMethodService() {
 
     /** True until the phone tells us it cannot detect languages by itself. */
     private var detectOk = true
+
+    /** Buffers the microphone while the AI dictation path is recording. */
+    private var aiBuf: ByteArrayOutputStream? = null
+
+    /** The recording worker, so stopping the mic can stop it. */
+    private var aiThread: Thread? = null
     private val ui = Handler(Looper.getMainLooper())
 
     private fun dp(x: Int) = (x * resources.displayMetrics.density).toInt()
@@ -253,8 +267,11 @@ class KeyboardService : InputMethodService() {
     }
 
     /** The toolbar caption while the mic is live — with the flag of the language it heard. */
-    private fun voiceStatusText(): String =
-        if (voiceTag.isEmpty()) "🎤 শুনছি…" else "$voiceTag শুনছি…"
+    private fun voiceStatusText(): String {
+        val tag = if (voiceTag.isEmpty()) "" else "$voiceTag "
+        return if (Voice.usesAi(prefs.voiceMode, prefs.key.isNotBlank())) "${tag}🤖 শুনছি…"
+        else "${tag}🎤 শুনছি…"
+    }
 
     /** The mic key — a drawn microphone like the voice buttons in AI apps, red while listening. */
     private fun micKey(): View {
@@ -1092,6 +1109,10 @@ class KeyboardService : InputMethodService() {
             toast("আগে অ্যাপ খুলে মাইক্রোফোনের অনুমতি দিন")
             return
         }
+        if (Voice.usesAi(prefs.voiceMode, prefs.key.isNotBlank())) {
+            startAiMic()
+            return
+        }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             toast("এই ফোনে ভয়েস শনাক্তকরণ নেই")
             return
@@ -1119,6 +1140,106 @@ class KeyboardService : InputMethodService() {
         wave = null
         currentInputConnection?.finishComposingText()
         if (was) { buildTop(); build() }
+    }
+
+    /* --------------------------------------------------- AI dictation (Gemini audio) */
+
+    /**
+     * Records the microphone and posts the clip to Gemini, which understands every
+     * language at once. This is the only way to get real multi-language dictation when
+     * the phone's own recogniser is unreliable or cannot detect languages.
+     */
+    private fun startAiMic() {
+        flush()
+        panel = P_NONE
+        micOn = true
+        voiceTag = ""
+        if (::rootView.isInitialized) rootView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        buildTop()
+        build()
+        val t = Thread {
+            var first = true
+            while (micOn) {
+                val clip = recordClip()
+                if (!micOn) break
+                if (clip == null) {
+                    ui.post { toast("মাইক্রোফোন খোলা গেল না"); stopMic() }
+                    return@Thread
+                }
+                if (clip.size < AI_RATE / 2) {          // under half a second — nothing said
+                    if (first) ui.post { status.text = "🎤 কিছু শোনা গেল না" }
+                    first = false
+                    continue
+                }
+                first = false
+                ui.post { status.text = "🤖 লেখা হচ্ছে…" }
+                try {
+                    val b64 = Base64.encodeToString(Wav.of(clip, AI_RATE, 1), Base64.NO_WRAP)
+                    val text = Gemini.transcribe(prefs.key, prefs.model, b64)
+                    ui.post {
+                        voiceTag = Voice.scriptTag(text)
+                        voiceCommit(text)
+                    }
+                } catch (e: ApiErr) {
+                    ui.post { toast(e.msg) }
+                    break
+                } catch (e: Exception) {
+                    ui.post { toast("⚠️ ইন্টারনেট নেই বা ত্রুটি") }
+                    break
+                }
+            }
+        }
+        aiThread = t
+        t.start()
+    }
+
+    /**
+     * One utterance. Reads 100 ms at a time, feeds the level meter, and stops after
+     * about a second of silence once the speaker has actually started.
+     */
+    private fun recordClip(): ByteArray? {
+        val min = AudioRecord.getMinBufferSize(AI_RATE, AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT)
+        val rec = try {
+            AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, AI_RATE,
+                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, AI_RATE * 2))
+        } catch (e: Exception) {
+            null
+        } ?: return null
+        if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); return null }
+        val buf = ByteArrayOutputStream()
+        val chunk = ShortArray(AI_RATE / 10)
+        var quiet = 0
+        var spoke = 0
+        val started = System.currentTimeMillis()
+        try {
+            rec.startRecording()
+            while (micOn && System.currentTimeMillis() - started < 30000) {
+                val n = rec.read(chunk, 0, chunk.size)
+                if (n <= 0) continue
+                var sum = 0.0
+                for (i in 0 until n) sum += chunk[i].toDouble() * chunk[i]
+                val rms = Math.sqrt(sum / n)
+                ui.post { wave?.push((rms / 700.0).toFloat()) }
+                for (i in 0 until n) {
+                    val v = chunk[i].toInt()
+                    buf.write(v and 0xFF)
+                    buf.write((v shr 8) and 0xFF)
+                }
+                if (rms > 320) { spoke++; quiet = 0 } else quiet++
+                // 1.2 s of quiet, but only after they have actually begun speaking.
+                if (spoke > 3 && quiet > 12) break
+                // Never sit forever on background noise that never registers as speech.
+                if (spoke == 0 && quiet > 60) break
+            }
+        } catch (e: Exception) {
+            return null
+        } finally {
+            try { rec.stop() } catch (e: Exception) {}
+            rec.release()
+            ui.post { wave?.push(0f) }
+        }
+        return buf.toByteArray()
     }
 
     /** The phone's own language, used only for the settings caption. */
