@@ -163,6 +163,12 @@ class KeyboardService : InputMethodService() {
     private var sr: SpeechRecognizer? = null
     private var micOn = false
     private var wave: VoiceWave? = null
+
+    /** Flag of the language the recogniser last heard ("🇧🇩", "🇬🇧", …). */
+    private var voiceTag = ""
+
+    /** True until the phone tells us it cannot detect languages by itself. */
+    private var detectOk = true
     private val ui = Handler(Looper.getMainLooper())
 
     private fun dp(x: Int) = (x * resources.displayMetrics.density).toInt()
@@ -258,7 +264,7 @@ class KeyboardService : InputMethodService() {
         style(status, 13f, Gravity.CENTER_VERTICAL or Gravity.CENTER)
         status.setPadding(dp(6), 0, dp(6), 0)
         status.isSingleLine = true
-        status.text = NAMES[mode]
+        status.text = if (micOn) voiceStatusText() else NAMES[mode]
         status.setTextColor(th.accent)
         status.isClickable = false
         val slp = LinearLayout.LayoutParams(0, dp(prefs.toolbarHeight), 1.5f)
@@ -281,6 +287,10 @@ class KeyboardService : InputMethodService() {
         topBar.addView(key("😊", 0.9f, th.fn, th2, 16f) { panel = if (panel == P_EMOJI) P_NONE else P_EMOJI; build() })
         topBar.addView(key("⚙", 0.9f, th.fn, th2, 16f) { openSettings() })
     }
+
+    /** The toolbar caption while the mic is live — with the flag of the language it heard. */
+    private fun voiceStatusText(): String =
+        if (voiceTag.isEmpty()) "🎤 শুনছি…" else "$voiceTag শুনছি…"
 
     /** The mic key — a drawn microphone like the voice buttons in AI apps, red while listening. */
     private fun micKey(): View {
@@ -1125,22 +1135,26 @@ class KeyboardService : InputMethodService() {
         flush()
         panel = P_NONE
         micOn = true
+        voiceTag = ""
         if (::rootView.isInitialized) rootView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         sr = SpeechRecognizer.createSpeechRecognizer(this)
         sr?.setRecognitionListener(listener)
         listen()
-        status.text = "🎤 শুনছি…"
+        // The toolbar has to be rebuilt too: build() only redraws the keys, so without
+        // buildTop() the mic never turns red and the level meter never appears.
+        buildTop()
         build()
     }
 
     private fun stopMic() {
         val was = micOn
         micOn = false
+        voiceTag = ""
         sr?.destroy()
         sr = null
         wave = null
         currentInputConnection?.finishComposingText()
-        if (was) { updateStatus(); build() }
+        if (was) { buildTop(); build() }
     }
 
     /** The phone's own language, used when we cannot ask for automatic detection. */
@@ -1155,11 +1169,12 @@ class KeyboardService : InputMethodService() {
         i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
         i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 500L)
         val allowed = prefs.voiceLangs.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-        if (prefs.voiceAuto && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            // Android 14+ works out the language by itself, even mid-sentence.
+        if (prefs.voiceAuto && detectOk && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            // Android 14+ works out the language by itself, even mid-sentence. Leave
+            // EXTRA_LANGUAGE unset — a hint fights the detector.
             i.putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true)
-            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES, ArrayList(allowed))
-            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, allowed.firstOrNull() ?: deviceLang())
+            if (allowed.isNotEmpty())
+                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES, ArrayList(allowed))
         } else {
             // Older phones cannot auto-detect: fall back to the phone's own language.
             i.putExtra(RecognizerIntent.EXTRA_LANGUAGE,
@@ -1195,8 +1210,8 @@ class KeyboardService : InputMethodService() {
         override fun onPartialResults(b: Bundle?) {
             val p = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
             if (!micOn || p.isNullOrBlank()) return
-            val tag = scriptTag(p)
-            status.text = if (tag.isEmpty()) "🎤 $p" else "$tag $p"
+            voiceTag = scriptTag(p)
+            status.text = if (voiceTag.isEmpty()) "🎤 $p" else "$voiceTag $p"
             currentInputConnection?.setComposingText(p, 1)
         }
 
@@ -1209,8 +1224,16 @@ class KeyboardService : InputMethodService() {
         override fun onError(e: Int) {
             if (!micOn) return
             when (e) {
-                SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
+                SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
+                SpeechRecognizer.ERROR_RECOGNIZER_BUSY ->
                     ui.postDelayed({ if (micOn) listen() }, 200)
+                // The phone cannot do language detection after all — drop back to the
+                // device language instead of failing the whole dictation.
+                SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE,
+                SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> {
+                    detectOk = false
+                    ui.postDelayed({ if (micOn) listen() }, 200)
+                }
                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
                     toast("মাইক্রোফোনের অনুমতি দিন")
                     stopMic()
@@ -1241,6 +1264,9 @@ class KeyboardService : InputMethodService() {
         currentInputConnection?.commitText("$s ", 1)
         typed.append("$s ")
         saveTyped()
-        if (micOn) status.text = "🎤 শুনছি…"
+        // Set the flag from the final text as well — some phones never send partials,
+        // and then this is the only chance to show which language was heard.
+        voiceTag = scriptTag(s)
+        if (micOn) status.text = voiceStatusText()
     }
 }

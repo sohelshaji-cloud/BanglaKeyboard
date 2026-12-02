@@ -7,6 +7,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.Editable
@@ -387,6 +388,13 @@ class MainActivity : Activity() {
             { prefs.voiceAuto }, { prefs.voiceAuto = it })
         note("অ্যান্ড্রয়েড ১৪ বা নতুন ফোনে এক বাক্যে ভাষা বদলালেও ধরে ফেলে। " +
             "পুরোনো ফোনে ফোনের নিজের ভাষা ধরে — নিচে থেকে বেছে নিন কোন কোন ভাষা চিনবে।")
+        if (Build.VERSION.SDK_INT >= 34) {
+            note("✅ আপনার ফোন নিজে থেকে ভাষা শনাক্ত করতে পারে — অটো কাজ করবে।")
+        } else {
+            note("⚠️ আপনার ফোনে (Android ${Build.VERSION.SDK_INT}) অটো শনাক্তকরণ নেই। " +
+                "তাই ফোনের নিজের ভাষাতেই লিখবে — ফোনের ভাষা বাংলা হলে বাংলা, " +
+                "ইংরেজি হলে ইংরেজি।")
+        }
         val chosen = prefs.voiceLangs.split(",").map { it.trim() }
             .filter { it.isNotEmpty() }.toMutableSet()
         KeyboardService.VOICE_LANGS.forEach { (tag, label) ->
