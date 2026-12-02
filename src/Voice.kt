@@ -40,6 +40,18 @@ object Voice {
     fun usesAi(mode: Int, hasKey: Boolean): Boolean = mode == MODE_AI && hasKey
 
     /**
+     * Where to land when AI dictation cannot run — out of quota, or no key at all.
+     *
+     * This used to land on MODE_FIXED with the language `bn-BD`: a language the app picked,
+     * not the user, and it never let go. Worse than the failure it replaced — from then on
+     * every utterance went through the phone's Bengali recogniser, so English speech came
+     * back in Bengali script for ever, and the setting that caused it lived three taps deep
+     * in a dialog the user had no reason to open. Land on the best the phone can actually
+     * do, and leave choosing a single language to the user.
+     */
+    fun fallbackMode(canDetect: Boolean): Int = if (canDetect) MODE_AUTO else MODE_PAGE
+
+    /**
      * Which mode to start in. With a key, AI dictation wins outright: the OS recogniser
      * takes one language per request, so a Bengali speaker kept getting English text.
      * Without one, fall back to whatever the phone can actually do.

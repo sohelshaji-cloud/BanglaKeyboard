@@ -83,6 +83,19 @@ class VoiceTest {
     }
 
     @Test
+    fun aFailedAiRequestNeverLocksTheKeyboardIntoAnAppChosenLanguage() {
+        // The shipped fallback set voiceMode = FIXED and voiceLang = "bn-BD": a language the
+        // app picked, never let go, so from then on English speech was pushed through the
+        // phone's Bengali recogniser and came back in Bengali script — reported as "ইংরেজি
+        // বললে ইংরেজি টাইপ হয় না".
+        assertEquals(Voice.MODE_AUTO, Voice.fallbackMode(canDetect = true))
+        assertEquals(Voice.MODE_PAGE, Voice.fallbackMode(canDetect = false))
+        // Never the mode that pins one language.
+        assertTrue(Voice.fallbackMode(true) != Voice.MODE_FIXED)
+        assertTrue(Voice.fallbackMode(false) != Voice.MODE_FIXED)
+    }
+
+    @Test
     fun aKeyMakesAiDictationTheDefault() {
         // The phone's own recogniser kept settling on English, so once a key exists there
         // is no reason to prefer it.

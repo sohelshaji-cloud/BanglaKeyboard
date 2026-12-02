@@ -1195,12 +1195,16 @@ class KeyboardService : InputMethodService() {
                             toast(e.msg)
                             status.text = e.msg
                             // Out of quota with no other key: rather than leaving the user
-                            // with a keyboard that types nothing, drop to the phone's own
-                            // recogniser on a fixed language so dictation still works.
+                            // with a keyboard that types nothing, drop to the best the phone
+                            // can do — never to a language the app chose for them, which
+                            // used to leave English speech coming back in Bengali script for
+                            // ever (see Voice.fallbackMode).
                             if (e.quota && prefs.keyList.size == 1) {
-                                prefs.voiceMode = Voice.MODE_FIXED
-                                prefs.voiceLang = "bn-BD"
-                                toast("🎤 ফোনের রেকগনাইজারে বদলে দিলাম (বাংলা) — তখনও লিখতে পারবেন")
+                                val m = Voice.fallbackMode(canDetect())
+                                prefs.voiceMode = m
+                                toast(if (m == Voice.MODE_AUTO)
+                                    "🎤 ফোন নিজেই ভাষা বুঝে লিখবে — ইংরেজি বললে ইংরেজি"
+                                else "🎤 ফোনের রেকগনাইজারে বদলে দিলাম — তখনও লিখতে পারবেন")
                             }
                         }
                         break
