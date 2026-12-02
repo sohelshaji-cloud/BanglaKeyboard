@@ -94,8 +94,16 @@ object Gemini {
                     return attempt(2) { call(k, m) }
                 } catch (e: ApiErr) {
                     last = e
-                    if (e.notFound) continue     // the name is gone — try the next name
-                    break                        // quota or a bad key — try the next key
+                    // A retired name is about the name, so the next name is the answer.
+                    if (e.notFound) continue
+                    // A spent quota belongs to the key: another name would only spend
+                    // more of it, so move to the next key.
+                    if (e.quota) break
+                    // An overloaded server (5xx) is momentary and unrelated to the name —
+                    // giving up here is what made dictation fail at random, so try the
+                    // next name before the next key.
+                    if (e.retryable) continue
+                    break                        // a bad key or a malformed request — next key
                 }
             }
         }
@@ -198,10 +206,16 @@ object Gemini {
                     .put("data", wavBase64)))))).toString()
 
     /** Pull the answer text out of a generateContent response. Pure. */
-    fun parseText(resp: String): String =
+    fun parseText(resp: String): String = try {
         JSONObject(resp).getJSONArray("candidates").getJSONObject(0)
             .getJSONObject("content").getJSONArray("parts").getJSONObject(0)
             .getString("text").trim()
+    } catch (e: Exception) {
+        // A blocked or empty answer has no `content` at all. Throwing here turned that
+        // into "no internet", which sent the user off to check their Wi-Fi for nothing:
+        // an empty transcript is the honest answer, and the caller reports it as such.
+        ""
+    }
 
     /**
      * Turn a recorded clip into text.

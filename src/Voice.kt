@@ -1,6 +1,16 @@
 package com.bangla.keyboard
 
 /**
+ * Hard cap on one AI utterance, in 100 ms slices — 20 seconds.
+ *
+ * The old code let a single utterance run to 30 s. A clip that long is ~1 MB of PCM,
+ * ~1.3 MB once base64'd, and the request carries a 45 s read timeout: the words were
+ * recorded and then thrown away on the timeout. Dictation that hears you and types
+ * nothing is worse than dictation that stops early.
+ */
+const val AI_MAX_SLICES = 200
+
+/**
  * Voice-typing language logic.
  *
  * Kept completely free of Android types so it can be unit tested. The earlier mess —
@@ -90,6 +100,68 @@ object Voice {
             hi -> "🇮🇳"
             ar -> "🇸🇦"
             else -> "🇬🇧"
+        }
+    }
+
+    /**
+     * True when a transcript is worth typing at all.
+     *
+     * A clip that held no speech comes back empty (or as bare punctuation), and the app
+     * used to commit that anyway — `commitText(" ")`, which looks exactly like the
+     * keyboard ignoring the user. An answer with no letter or digit in any script is not
+     * a transcript, so it must be reported, never silently committed.
+     */
+    fun hasSpeech(text: String): Boolean = text.any { it.isLetterOrDigit() }
+
+    /**
+     * The end-of-speech rule, as one testable object.
+     *
+     * This is where "I spoke and nothing was typed" came from. The rule lived inside the
+     * recording loop, so it could only be tuned by ear on a phone, and a rule that never
+     * fires records until the hard cap — by which time the request has timed out and the
+     * words are gone. Noise is measured against the loudest moment of *this* utterance,
+     * because an absolute threshold never fires on a noisy microphone.
+     */
+    class SpeechRun(
+        /** Slices of speech (~100 ms each) before a pause is allowed to end the sentence. */
+        private val minSpeech: Int = 3,
+        /** Slices of quiet that end the sentence once speech has started (~1.2 s). */
+        private val endQuiet: Int = 12,
+        /** Slices of continuous quiet that end the utterance whatever came before (~4 s). */
+        private val silentQuiet: Int = 40,
+        /** Hard cap, in slices. */
+        private val maxSlices: Int = AI_MAX_SLICES
+    ) {
+        var spoke = 0
+            private set
+        var quiet = 0
+            private set
+        private var peak = 0.0
+        private var slices = 0
+
+        /** True once enough speech has been heard for the clip to be worth sending. */
+        val heard: Boolean get() = spoke >= minSpeech
+
+        /** The noise floor of this utterance: 12% of its loudest moment, never below noise. */
+        fun floor(): Double = maxOf(NOISE_FLOOR, peak * 0.12)
+
+        /** Feed one slice's RMS. Returns true when the microphone should stop. */
+        fun feed(rms: Double): Boolean {
+            slices++
+            if (rms > peak) peak = rms
+            if (rms > floor()) { spoke++; quiet = 0 } else quiet++
+            return over()
+        }
+
+        /** True when the utterance is over: a long enough pause, or nothing at all. */
+        fun over(): Boolean = (spoke >= minSpeech && quiet > endQuiet) || quiet > silentQuiet
+
+        /** True when the hard cap has been reached and the clip must be sent as it is. */
+        fun full(): Boolean = slices >= maxSlices
+
+        companion object {
+            /** Below this the microphone is noise, whatever the utterance's peak was. */
+            const val NOISE_FLOOR = 200.0
         }
     }
 }

@@ -120,4 +120,62 @@ class VoiceTest {
         assertEquals("", Voice.scriptTag("123 !!"))
         assertEquals("", Voice.scriptTag(""))
     }
+
+    /* --------------------------------------------------------- the recording rule */
+
+    @Test
+    fun aTranscriptWithNoLettersOrDigitsIsNeverWorthTyping() {
+        // Committing an empty answer types nothing and looks exactly like the keyboard
+        // ignoring the user — the reported bug.
+        assertFalse(Voice.hasSpeech(""))
+        assertFalse(Voice.hasSpeech("   "))
+        assertFalse(Voice.hasSpeech("!!!"))
+        assertTrue(Voice.hasSpeech("আমি ভালো আছি"))
+        assertTrue(Voice.hasSpeech("OK"))
+        assertTrue(Voice.hasSpeech("১২৩"))
+        assertTrue(Voice.hasSpeech("안녕하세요"))
+    }
+
+    @Test
+    fun speechThenSilenceEndsTheUtteranceWellBeforeTheCap() {
+        // This rule used to live inside the recording loop, so it could not be tested —
+        // and when it failed to fire, the clip ran to the 30-second cap, the request
+        // timed out, and the words were thrown away.
+        val r = Voice.SpeechRun()
+        var over = false
+        repeat(10) { over = r.feed(1500.0) }        // ~1 s of speech
+        assertFalse(over)
+        assertTrue(r.heard)
+        repeat(13) { over = r.feed(10.0) }          // ~1.3 s of quiet
+        assertTrue(over)
+    }
+
+    @Test
+    fun aSilentMicrophoneIsGivenUpOnInsteadOfRecordingForever() {
+        val r = Voice.SpeechRun()
+        var over = false
+        repeat(35) { over = r.feed(10.0) }          // noise, never speech
+        assertFalse(over)
+        repeat(10) { over = r.feed(10.0) }          // ~4.5 s of nothing at all
+        assertTrue(over)
+        assertFalse(r.heard)
+    }
+
+    @Test
+    fun oneBlipIsNotEnoughToCountAsSpeech() {
+        // A door closing must not be sent to the model as an utterance.
+        val r = Voice.SpeechRun()
+        r.feed(2000.0)
+        var over = false
+        repeat(41) { over = r.feed(10.0) }
+        assertTrue(over)
+        assertFalse(r.heard)
+    }
+
+    @Test
+    fun theHardCapAlwaysFreesTheMicrophone() {
+        val r = Voice.SpeechRun()
+        repeat(AI_MAX_SLICES) { r.feed(900.0) }
+        assertTrue(r.full())
+    }
 }

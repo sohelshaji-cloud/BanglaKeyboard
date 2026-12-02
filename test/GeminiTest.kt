@@ -97,6 +97,16 @@ class GeminiTest {
     }
 
     @Test
+    fun aBlockedOrEmptyAnswerReadsAsAnEmptyTranscriptInsteadOfThrowing() {
+        // A safety-blocked reply has no `content` at all. Throwing here surfaced as
+        // "no internet", which sent the user off to check their Wi-Fi for nothing; an
+        // empty transcript is the honest answer, and the caller reports it as such.
+        assertEquals("", Gemini.parseText("""{"candidates":[{"finishReason":"SAFETY"}]}"""))
+        assertEquals("", Gemini.parseText("""{"promptFeedback":{"blockReason":"OTHER"}}"""))
+        assertEquals("", Gemini.parseText("not json"))
+    }
+
+    @Test
     fun theTranscribePromptForbidsTranslatingAndAnswering() {
         // The whole point is that English stays English and Bengali stays Bengali, and
         // that the model writes the words down instead of replying to them.

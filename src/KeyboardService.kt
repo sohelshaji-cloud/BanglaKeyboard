@@ -133,17 +133,22 @@ class KeyboardService : InputMethodService() {
     private lateinit var status: TextView
 
     private var sr: SpeechRecognizer? = null
-    private var micOn = false
+
+    /**
+     * Written by the main thread, read in the recording loop. It must be `@Volatile`: as
+     * a plain field the loop can cache it in a register and never see the tap that
+     * stopped the microphone, so the utterance only ends at the hard cap — by which time
+     * the request has timed out and the dictation is lost. On the phone this looked like
+     * "it hears me, and sometimes, after a long wait, something appears".
+     */
+    @Volatile private var micOn = false
     private var wave: VoiceWave? = null
 
     /** Flag of the language the recogniser last heard ("🇧🇩", "🇬🇧", …). */
-    private var voiceTag = ""
+    @Volatile private var voiceTag = ""
 
     /** True until the phone tells us it cannot detect languages by itself. */
     private var detectOk = true
-
-    /** Buffers the microphone while the AI dictation path is recording. */
-    private var aiBuf: ByteArrayOutputStream? = null
 
     /** The recording worker, so stopping the mic can stop it. */
     private var aiThread: Thread? = null
@@ -1158,7 +1163,6 @@ class KeyboardService : InputMethodService() {
         buildTop()
         build()
         val t = Thread {
-            var first = true
             var running = true
             while (running) {
                 val clip = recordClip()
@@ -1169,19 +1173,27 @@ class KeyboardService : InputMethodService() {
                 // Transcribe whatever was captured even if the user tapped the mic to
                 // stop — their words must never be thrown away, and a tap is how anyone
                 // ends an utterance when the silence detector has not fired yet.
-                if (clip.size >= AI_RATE / 2) {
-                    first = false
+                if (clip.pcm.size >= AI_RATE / 4) {
                     ui.post { status.text = "🤖 লেখা হচ্ছে…" }
                     try {
-                        val b64 = Base64.encodeToString(Wav.of(clip, AI_RATE, 1), Base64.NO_WRAP)
+                        val b64 = Base64.encodeToString(Wav.of(clip.pcm, AI_RATE, 1), Base64.NO_WRAP)
                         val text = Gemini.transcribe(prefs.keyList, prefs.model, b64)
-                        ui.post {
-                            voiceTag = Voice.scriptTag(text)
-                            voiceCommit(text)
+                        if (Voice.hasSpeech(text)) {
+                            ui.post {
+                                voiceTag = Voice.scriptTag(text)
+                                voiceCommit(text)
+                            }
+                        } else {
+                            // A clip of nothing comes back empty. Committing that anyway is
+                            // committed-as-nothing, which is indistinguishable from a broken
+                            // keyboard — so say what happened instead.
+                            val why = if (clip.heard) "🔇 বোঝা গেল না — আবার বলুন" else "🔇 কিছু শোনা যায়নি — আবার বলুন"
+                            ui.post { status.text = why }
                         }
                     } catch (e: ApiErr) {
                         ui.post {
                             toast(e.msg)
+                            status.text = e.msg
                             // Out of quota with no other key: rather than leaving the user
                             // with a keyboard that types nothing, drop to the phone's own
                             // recogniser on a fixed language so dictation still works.
@@ -1193,25 +1205,38 @@ class KeyboardService : InputMethodService() {
                         }
                         break
                     } catch (e: Exception) {
-                        ui.post { toast("⚠️ ইন্টারনেট নেই বা ত্রুটি") }
+                        // A toast is easy to miss and vanishes; the status line stays put.
+                        ui.post {
+                            toast("⚠️ ইন্টারনেট নেই বা ত্রুটি")
+                            status.text = "⚠️ ইন্টারনেট নেই বা ত্রুটি"
+                        }
                         break
                     }
-                } else if (first) {
-                    first = false
+                } else if (clip.pcm.isEmpty()) {
                     ui.post { status.text = "🤖 শুনছি… বলুন" }
                 }
                 running = micOn
             }
+            // A failed request used to leave the key red and "listening" for ever, which
+            // is how a dead microphone looked from the outside: the toolbar said it was
+            // hearing you while nothing could ever arrive.
+            if (micOn) ui.post { stopMic() }
         }
         aiThread = t
         t.start()
     }
 
+    /** One utterance ready to send: the samples, and whether they held any speech. */
+    private class Clip(val pcm: ByteArray, val heard: Boolean)
+
     /**
-     * One utterance. Reads 100 ms at a time, feeds the level meter, and stops after
-     * about a second of silence once the speaker has actually started.
+     * One utterance. Reads 100 ms at a time and lets [Voice.SpeechRun] decide when the
+     * sentence is over — see the note on that class for why the rule lives there.
+     *
+     * Returns null only when the microphone itself could not be opened: an empty or
+     * speechless clip is returned as it is, so the caller can tell the user what it heard.
      */
-    private fun recordClip(): ByteArray? {
+    private fun recordClip(): Clip? {
         val min = AudioRecord.getMinBufferSize(AI_RATE, AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT)
         val rec = try {
@@ -1223,15 +1248,20 @@ class KeyboardService : InputMethodService() {
         if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); return null }
         val buf = ByteArrayOutputStream()
         val chunk = ShortArray(AI_RATE / 10)
-        var quiet = 0
-        var spoke = 0
-        var peak = 0.0
-        val started = System.currentTimeMillis()
+        val run = Voice.SpeechRun()
+        var badReads = 0
         try {
             rec.startRecording()
-            while (micOn && System.currentTimeMillis() - started < 30000) {
+            while (micOn) {
                 val n = rec.read(chunk, 0, chunk.size)
-                if (n <= 0) continue
+                if (n <= 0) {
+                    // A microphone another app is holding answers every read with an error
+                    // code. Spinning on that burned the battery until the cap expired and
+                    // produced a clip of nothing, so give up on it quickly instead.
+                    if (++badReads > 20) break
+                    continue
+                }
+                badReads = 0
                 var sum = 0.0
                 for (i in 0 until n) sum += chunk[i].toDouble() * chunk[i]
                 val rms = Math.sqrt(sum / n)
@@ -1241,16 +1271,8 @@ class KeyboardService : InputMethodService() {
                     buf.write(v and 0xFF)
                     buf.write((v shr 8) and 0xFF)
                 }
-                if (rms > peak) peak = rms
-                // Speech has stopped when the level falls back near the noise floor. An
-                // absolute threshold never fires on a noisy microphone, so the floor is
-                // measured against the loudest moment of this very utterance.
-                val floor = Math.max(200.0, peak * 0.12)
-                if (rms > floor) { spoke++; quiet = 0 } else quiet++
-                // ~1.2 s of quiet, but only after they have actually begun speaking.
-                if (spoke > 3 && quiet > 12) break
-                // Never sit forever on background noise that never registers as speech.
-                if (spoke == 0 && quiet > 60) break
+                if (run.feed(rms)) break
+                if (run.full()) break
             }
         } catch (e: Exception) {
             return null
@@ -1259,7 +1281,7 @@ class KeyboardService : InputMethodService() {
             rec.release()
             ui.post { wave?.push(0f) }
         }
-        return buf.toByteArray()
+        return Clip(buf.toByteArray(), run.heard)
     }
 
     /** The phone's own language, used only for the settings caption. */
@@ -1355,6 +1377,13 @@ class KeyboardService : InputMethodService() {
     }
 
     private fun voiceCommit(s: String) {
+        // An empty answer must never be committed: `commitText(" ")` types nothing and
+        // looks exactly like the keyboard ignoring the user, which is the bug this whole
+        // path was reported as.
+        if (!Voice.hasSpeech(s)) {
+            status.text = "🔇 কিছু বোঝা গেল না — আবার বলুন"
+            return
+        }
         currentInputConnection?.commitText("$s ", 1)
         typed.append("$s ")
         saveTyped()
