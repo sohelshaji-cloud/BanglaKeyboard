@@ -149,12 +149,18 @@ object Gemini {
         throw last ?: ApiErr("⚠️ কোনো সচল মডেল পাওয়া গেল না — API কী দেখুন")
     }
 
-    /** The instruction sent with a recorded clip. */
+    /**
+     * The instruction sent with a recorded clip. It has to say "write each part in the
+     * language it was spoken in" or a mixed Bengali/English sentence comes back all in
+     * one script, which is the exact complaint this whole path exists to fix.
+     */
     const val TRANSCRIBE_PROMPT =
-        "Transcribe this recording exactly as it was spoken. The speaker may use Bengali, " +
-        "English, Korean, Hindi, Arabic or Urdu, and may mix them in one sentence. Write the " +
-        "text in the SAME language that was actually spoken — never translate it, never answer " +
-        "it, never add a comment. Reply with only the transcript, punctuated normally."
+        "Transcribe this recording exactly as it was spoken, word for word. The speaker mixes " +
+        "languages freely and often uses Bengali and English inside the same sentence, so write " +
+        "each part in the language it was actually spoken in: Bengali words in Bengali script, " +
+        "English words in Latin letters, Korean in Hangul, Hindi in Devanagari, Arabic in Arabic " +
+        "script. Never translate anything, never answer it, never add a comment or a language " +
+        "label. Reply with only the transcript, punctuated normally."
 
     /**
      * Build the request body for an audio transcription. Pure, so the exact JSON shape

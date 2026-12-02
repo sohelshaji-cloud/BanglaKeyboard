@@ -105,6 +105,16 @@ class GeminiTest {
         assertEquals(true, p.contains("only the transcript"))
     }
 
+    @Test
+    fun theTranscribePromptTellsTheModelToMixScriptsInsideOneSentence() {
+        // "ami আজ office যাব" must come back with Bengali in Bengali script and the
+        // English words in Latin letters, not all of it forced into one script.
+        val p = Gemini.TRANSCRIBE_PROMPT.lowercase()
+        assertEquals(true, p.contains("bengali words in bengali script"))
+        assertEquals(true, p.contains("english words in latin letters"))
+        assertEquals(true, p.contains("same sentence"))
+    }
+
     /* ------------------------------------------------------------ failure handling */
 
     @Test

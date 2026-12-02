@@ -30,6 +30,17 @@ object Voice {
     fun usesAi(mode: Int, hasKey: Boolean): Boolean = mode == MODE_AI && hasKey
 
     /**
+     * Which mode to start in. With a key, AI dictation wins outright: the OS recogniser
+     * takes one language per request, so a Bengali speaker kept getting English text.
+     * Without one, fall back to whatever the phone can actually do.
+     */
+    fun defaultMode(hasKey: Boolean, canDetect: Boolean): Int = when {
+        hasKey -> MODE_AI
+        canDetect -> MODE_AUTO
+        else -> MODE_PAGE
+    }
+
+    /**
      * Which BCP-47 tag to hand the recogniser. An empty string means "no hint — you
      * decide", which is what language detection wants.
      *

@@ -82,6 +82,20 @@ class VoiceTest {
         assertEquals("en-US", Voice.requestLang(Voice.MODE_AI, "en-US", "", false, true))
     }
 
+    @Test
+    fun aKeyMakesAiDictationTheDefault() {
+        // The phone's own recogniser kept settling on English, so once a key exists there
+        // is no reason to prefer it.
+        assertEquals(Voice.MODE_AI, Voice.defaultMode(hasKey = true, canDetect = true))
+        assertEquals(Voice.MODE_AI, Voice.defaultMode(hasKey = true, canDetect = false))
+    }
+
+    @Test
+    fun withoutAKeyTheBestThePhoneCanDoIsChosen() {
+        assertEquals(Voice.MODE_AUTO, Voice.defaultMode(hasKey = false, canDetect = true))
+        assertEquals(Voice.MODE_PAGE, Voice.defaultMode(hasKey = false, canDetect = false))
+    }
+
     /* ------------------------------------------------------- the detected-language flag */
 
     @Test

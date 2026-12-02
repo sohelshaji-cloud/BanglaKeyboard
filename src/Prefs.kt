@@ -16,6 +16,17 @@ class Prefs(ctx: Context) {
             }
             sp.edit().putBoolean("size32", true).apply()
         }
+        // The phone's own recogniser takes one language per request and on many phones
+        // settles on English, which is why a Bengali speaker kept getting English text.
+        // Once an API key exists, AI dictation is simply the better path, so move
+        // existing installs across once — a mode picked by hand is left alone.
+        if (!sp.getBoolean("voiceAi", false) && !sp.getString("key", "").isNullOrBlank()) {
+            val v = sp.getInt("voiceMode", -1)
+            if (v == -1 || v == Voice.MODE_PAGE || v == Voice.MODE_AUTO) {
+                sp.edit().putInt("voiceMode", Voice.MODE_AI).apply()
+            }
+            sp.edit().putBoolean("voiceAi", true).apply()
+        }
     }
 
     var theme: Int
@@ -88,10 +99,10 @@ class Prefs(ctx: Context) {
 
     /** Voice typing: which language to dictate in — see Voice.MODE_*. */
     var voiceMode: Int
-        // Phones that can detect languages start in auto; older ones start on the
-        // keyboard page, which is the only thing that is always reliable there.
+        // With a key, AI dictation is the best answer by a wide margin: it handles every
+        // language and even mixed sentences. Without one, fall back by capability.
         get() = sp.getInt("voiceMode",
-            if (android.os.Build.VERSION.SDK_INT >= 34) Voice.MODE_AUTO else Voice.MODE_PAGE)
+            Voice.defaultMode(key.isNotBlank(), android.os.Build.VERSION.SDK_INT >= 34))
         set(v) { sp.edit().putInt("voiceMode", v).apply() }
 
     /** The one language used when voiceMode is Voice.MODE_FIXED. */

@@ -1159,34 +1159,38 @@ class KeyboardService : InputMethodService() {
         build()
         val t = Thread {
             var first = true
-            while (micOn) {
+            var running = true
+            while (running) {
                 val clip = recordClip()
-                if (!micOn) break
                 if (clip == null) {
                     ui.post { toast("মাইক্রোফোন খোলা গেল না"); stopMic() }
                     return@Thread
                 }
-                if (clip.size < AI_RATE / 2) {          // under half a second — nothing said
-                    if (first) ui.post { status.text = "🎤 কিছু শোনা গেল না" }
+                // Transcribe whatever was captured even if the user tapped the mic to
+                // stop — their words must never be thrown away, and a tap is how anyone
+                // ends an utterance when the silence detector has not fired yet.
+                if (clip.size >= AI_RATE / 2) {
                     first = false
-                    continue
-                }
-                first = false
-                ui.post { status.text = "🤖 লেখা হচ্ছে…" }
-                try {
-                    val b64 = Base64.encodeToString(Wav.of(clip, AI_RATE, 1), Base64.NO_WRAP)
-                    val text = Gemini.transcribe(prefs.key, prefs.model, b64)
-                    ui.post {
-                        voiceTag = Voice.scriptTag(text)
-                        voiceCommit(text)
+                    ui.post { status.text = "🤖 লেখা হচ্ছে…" }
+                    try {
+                        val b64 = Base64.encodeToString(Wav.of(clip, AI_RATE, 1), Base64.NO_WRAP)
+                        val text = Gemini.transcribe(prefs.key, prefs.model, b64)
+                        ui.post {
+                            voiceTag = Voice.scriptTag(text)
+                            voiceCommit(text)
+                        }
+                    } catch (e: ApiErr) {
+                        ui.post { toast(e.msg) }
+                        break
+                    } catch (e: Exception) {
+                        ui.post { toast("⚠️ ইন্টারনেট নেই বা ত্রুটি") }
+                        break
                     }
-                } catch (e: ApiErr) {
-                    ui.post { toast(e.msg) }
-                    break
-                } catch (e: Exception) {
-                    ui.post { toast("⚠️ ইন্টারনেট নেই বা ত্রুটি") }
-                    break
+                } else if (first) {
+                    first = false
+                    ui.post { status.text = "🤖 শুনছি… বলুন" }
                 }
+                running = micOn
             }
         }
         aiThread = t
@@ -1211,6 +1215,7 @@ class KeyboardService : InputMethodService() {
         val chunk = ShortArray(AI_RATE / 10)
         var quiet = 0
         var spoke = 0
+        var peak = 0.0
         val started = System.currentTimeMillis()
         try {
             rec.startRecording()
@@ -1226,8 +1231,13 @@ class KeyboardService : InputMethodService() {
                     buf.write(v and 0xFF)
                     buf.write((v shr 8) and 0xFF)
                 }
-                if (rms > 320) { spoke++; quiet = 0 } else quiet++
-                // 1.2 s of quiet, but only after they have actually begun speaking.
+                if (rms > peak) peak = rms
+                // Speech has stopped when the level falls back near the noise floor. An
+                // absolute threshold never fires on a noisy microphone, so the floor is
+                // measured against the loudest moment of this very utterance.
+                val floor = Math.max(200.0, peak * 0.12)
+                if (rms > floor) { spoke++; quiet = 0 } else quiet++
+                // ~1.2 s of quiet, but only after they have actually begun speaking.
                 if (spoke > 3 && quiet > 12) break
                 // Never sit forever on background noise that never registers as speech.
                 if (spoke == 0 && quiet > 60) break
