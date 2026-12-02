@@ -63,7 +63,7 @@ class Prefs(ctx: Context) {
         set(v) { sp.edit().putString("key", v).apply() }
 
     var model: String
-        get() = sp.getString("model", "gemini-2.5-flash") ?: "gemini-2.5-flash"
+        get() = sp.getString("model", "gemini-flash-latest") ?: "gemini-flash-latest"
         set(v) { sp.edit().putString("model", v).apply() }
 
     /** Height of the 0-9 row; 0 = follow the letter keys. */

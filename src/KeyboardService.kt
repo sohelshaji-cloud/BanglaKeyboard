@@ -40,42 +40,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
 
-class ApiErr(val msg: String) : Exception(msg)
-
-object Gemini {
-    fun fix(key: String, model: String, text: String, lang: String): String {
-        try {
-            val c = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
-                .openConnection() as HttpURLConnection
-            c.requestMethod = "POST"
-            c.setRequestProperty("Content-Type", "application/json")
-            c.setRequestProperty("x-goog-api-key", key)
-            c.connectTimeout = 8000
-            c.readTimeout = 15000
-            c.doOutput = true
-            // Never translate: whatever language was spoken is the language that comes out.
-            val prompt = "You are a dictation corrector. The text below was dictated by voice and may be " +
-                "in any language — the speaker normally uses Bengali, English or Korean. Fix only spelling " +
-                "and obviously mis-heard words, keeping the text in the SAME language it is already written in. " +
-                "Never translate it. Add nothing and drop nothing. Reply with only the corrected text.\n\n$text"
-            val body = JSONObject().put("contents", JSONArray().put(
-                JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
-            c.outputStream.use { it.write(body.toString().toByteArray()) }
-            val code = c.responseCode
-            if (code == 429) throw ApiErr("⚠️ আপনার API-র সীমা শেষ হয়েছে")
-            if (code == 400 || code == 401 || code == 403) throw ApiErr("⚠️ API কী ভুল বা মেয়াদ শেষ")
-            if (code != 200) throw ApiErr("⚠️ ঠিক করা গেল না ($code)")
-            val resp = c.inputStream.bufferedReader().readText()
-            return JSONObject(resp).getJSONArray("candidates").getJSONObject(0)
-                .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text").trim()
-        } catch (e: ApiErr) {
-            throw e
-        } catch (e: Exception) {
-            throw ApiErr("⚠️ ইন্টারনেট নেই বা ত্রুটি")
-        }
-    }
-}
-
 class KeyboardService : InputMethodService() {
 
     companion object {

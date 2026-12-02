@@ -9,8 +9,8 @@ android {
         applicationId = "com.bangla.keyboard"
         minSdk = 24
         targetSdk = 34
-        versionCode = 30
-        versionName = "5.6"
+        versionCode = 31
+        versionName = "5.7"
     }
     // Fixed debug key committed in the repo, so every CI build is signed with
     // the same certificate and new APKs install over old ones without wiping data.
@@ -48,4 +48,7 @@ android {
 }
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    // The Android SDK ships org.json as a stub that throws in JVM unit tests; this puts
+    // a real implementation on the test classpath so Gemini.pickModel can be tested.
+    testImplementation("org.json:json:20240303")
 }

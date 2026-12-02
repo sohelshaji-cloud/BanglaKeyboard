@@ -59,7 +59,12 @@ class MainActivity : Activity() {
         Thread {
             val msg = try {
                 val out = Gemini.fix(k, m, "hello wrld", "English")
-                if (out.isBlank()) "⚠️ কী ঠিক আছে, কিন্তু উত্তর এলো না" else "✅ API কী ঠিক আছে — $out"
+                val used = Gemini.lastModel
+                // If the model that worked is not the one configured, save it so voice
+                // correction keeps working instead of retrying a retired name forever.
+                if (used.isNotBlank() && used != m) prefs.model = used
+                if (out.isBlank()) "⚠️ কী ঠিক আছে, কিন্তু উত্তর এলো না (মডেল: $used)"
+                else "✅ API কী ঠিক আছে — মডেল: $used"
             } catch (e: ApiErr) {
                 e.msg
             } catch (e: Exception) {
@@ -116,12 +121,12 @@ class MainActivity : Activity() {
         head.addView(model)
         head.addView(btn("সেভ করুন") {
             prefs.key = key.text.toString().trim()
-            prefs.model = model.text.toString().trim().ifEmpty { "gemini-2.5-flash" }
+            prefs.model = model.text.toString().trim().ifEmpty { "gemini-flash-latest" }
             Toast.makeText(this, "সেভ হয়েছে", Toast.LENGTH_SHORT).show()
         })
         head.addView(btn("🔍 API কী যাচাই করুন") {
             val k = key.text.toString().trim()
-            val m = model.text.toString().trim().ifEmpty { "gemini-2.5-flash" }
+            val m = model.text.toString().trim().ifEmpty { "gemini-flash-latest" }
             prefs.key = k
             prefs.model = m
             testKey(k, m)

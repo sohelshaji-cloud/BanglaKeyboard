@@ -1,0 +1,140 @@
+package com.bangla.keyboard
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** A failure worth showing the user verbatim. */
+class ApiErr(val msg: String, val notFound: Boolean = false) : Exception(msg)
+
+/**
+ * Voice-dictation cleanup via Gemini.
+ *
+ * Model names get retired without warning — the shipped default `gemini-2.5-flash` was
+ * gone and every request came back 404, which the app reported as a generic "could not
+ * fix". So the model is now resolved at runtime: try what is configured, and if the
+ * server says it does not exist, ask Google which models this key can actually use.
+ */
+object Gemini {
+
+    /** Model names tried in order when the configured one has been retired. */
+    val FALLBACKS = listOf(
+        "gemini-flash-latest", "gemini-3.8-flash", "gemini-3.6-flash",
+        "gemini-3.5-flash-lite", "gemini-2.5-flash")
+
+    /** The model the last successful call used, so the UI can save it. */
+    @Volatile
+    var lastModel: String = ""
+
+    /**
+     * Choose a usable model from a `/v1beta/models` response body.
+     *
+     * Kept pure so it can be unit tested. Prefers a text "flash" model and skips the
+     * image / speech / live-only ones, which would answer with the wrong kind of content.
+     */
+    fun pickModel(json: String): String? {
+        val arr: JSONArray = try {
+            JSONObject(json).optJSONArray("models") ?: return null
+        } catch (e: Exception) {
+            return null
+        }
+        var pick: String? = null
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val name = o.optString("name").removePrefix("models/")
+            if (name.isBlank()) continue
+            val methods = o.optJSONArray("supportedGenerationMethods")
+                ?: o.optJSONArray("supportedActions")
+            if (methods != null) {
+                var generates = false
+                for (j in 0 until methods.length()) {
+                    if (methods.optString(j).endsWith("generateContent")) { generates = true; break }
+                }
+                if (!generates) continue
+            }
+            // A response with neither field is judged on its name alone — the field has
+            // been renamed once already and a missing one must not hide every model.
+            val lower = name.lowercase()
+            if (!lower.contains("flash")) continue
+            if (lower.contains("image") || lower.contains("tts") || lower.contains("live") ||
+                lower.contains("embedding")) continue
+            pick = name
+            // "…-latest" always points at a current model, so prefer it outright.
+            if (lower.contains("latest")) break
+        }
+        return pick
+    }
+
+    /** Ask Google which models this key may use. Returns null when the call fails. */
+    fun bestModel(key: String): String? {
+        val c = URL("https://generativelanguage.googleapis.com/v1beta/models")
+            .openConnection() as HttpURLConnection
+        c.setRequestProperty("x-goog-api-key", key)
+        c.connectTimeout = 8000
+        c.readTimeout = 15000
+        if (c.responseCode != 200) return null
+        return pickModel(c.inputStream.bufferedReader().readText())
+    }
+
+    /**
+     * Correct the spelling of a dictated sentence, never translating it.
+     * Walks the configured model, the known-good list, then live discovery.
+     */
+    fun fix(key: String, model: String, text: String, lang: String): String {
+        var last: ApiErr? = null
+        val tried = ArrayList<String>()
+        for (m in (listOf(model) + FALLBACKS).distinct()) {
+            if (m.isBlank()) continue
+            tried.add(m)
+            try {
+                return call(key, m, text)
+            } catch (e: ApiErr) {
+                last = e
+                // Only a missing model is worth trying another name for; a bad key or a
+                // spent quota will fail the same way on every model.
+                if (!e.notFound) throw e
+            }
+        }
+        val auto = try { bestModel(key) } catch (e: Exception) { null }
+        if (auto != null && auto !in tried) {
+            try {
+                return call(key, auto, text)
+            } catch (e: ApiErr) {
+                last = e
+            }
+        }
+        throw last ?: ApiErr("⚠️ কোনো সচল মডেল পাওয়া গেল না — API কী দেখুন")
+    }
+
+    private fun call(key: String, model: String, text: String): String {
+        val c = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
+            .openConnection() as HttpURLConnection
+        c.requestMethod = "POST"
+        c.setRequestProperty("Content-Type", "application/json")
+        c.setRequestProperty("x-goog-api-key", key)
+        c.connectTimeout = 8000
+        c.readTimeout = 15000
+        c.doOutput = true
+        // Never translate: whatever language was spoken is the language that comes out.
+        val prompt = "You are a dictation corrector. The text below was dictated by voice and may be " +
+            "in any language — the speaker normally uses Bengali, English or Korean. Fix only spelling " +
+            "and obviously mis-heard words, keeping the text in the SAME language it is already written in. " +
+            "Never translate it. Add nothing and drop nothing. Reply with only the corrected text.\n\n$text"
+        val body = JSONObject().put("contents", JSONArray().put(
+            JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
+        c.outputStream.use { it.write(body.toString().toByteArray()) }
+        val code = c.responseCode
+        when (code) {
+            200 -> {}
+            404 -> throw ApiErr("⚠️ মডেল '$model' আর নেই", notFound = true)
+            429 -> throw ApiErr("⚠️ আপনার API-র সীমা শেষ হয়েছে (429)")
+            400, 401, 403 -> throw ApiErr("⚠️ API কী ভুল বা মেয়াদ শেষ ($code)")
+            else -> throw ApiErr("⚠️ সার্ভার ত্রুটি ($code)")
+        }
+        val resp = c.inputStream.bufferedReader().readText()
+        lastModel = model
+        return JSONObject(resp).getJSONArray("candidates").getJSONObject(0)
+            .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text").trim()
+    }
+}
