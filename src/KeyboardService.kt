@@ -1157,9 +1157,15 @@ class KeyboardService : InputMethodService() {
         if (was) { buildTop(); build() }
     }
 
-    /** The phone's own language, used when we cannot ask for automatic detection. */
+    /** The phone's own language, used only for the settings caption. */
     private fun deviceLang(): String =
         Locale.getDefault().toLanguageTag().takeIf { it.isNotBlank() } ?: "en-US"
+
+    /** True when this phone can work the spoken language out by itself. */
+    private fun canDetect(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+
+    private fun scriptTag(s: String): String = Voice.scriptTag(s)
 
     private fun listen() {
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -1168,34 +1174,18 @@ class KeyboardService : InputMethodService() {
         i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
         i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 500L)
-        val allowed = prefs.voiceLangs.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-        if (prefs.voiceAuto && detectOk && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            // Android 14+ works out the language by itself, even mid-sentence. Leave
-            // EXTRA_LANGUAGE unset — a hint fights the detector.
+        val canDetect = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+        if (Voice.useDetection(prefs.voiceMode, canDetect, detectOk)) {
+            // No EXTRA_LANGUAGE here — a hint fights the detector.
             i.putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true)
+            val allowed = prefs.voiceLangs.split(",").map { it.trim() }.filter { it.isNotEmpty() }
             if (allowed.isNotEmpty())
                 i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES, ArrayList(allowed))
         } else {
-            // Older phones cannot auto-detect: fall back to the phone's own language.
             i.putExtra(RecognizerIntent.EXTRA_LANGUAGE,
-                if (prefs.voiceAuto) deviceLang() else LANGS[mode])
+                Voice.requestLang(prefs.voiceMode, LANGS[mode], prefs.voiceLang, canDetect, detectOk))
         }
         sr?.startListening(i)
-    }
-
-    /** Guess which language came back, so the caller can see auto-detect working. */
-    private fun scriptTag(s: String): String {
-        for (ch in s) {
-            val b = ch.code
-            when {
-                b in 0x0980..0x09FF -> return "🇧🇩"
-                b in 0xAC00..0xD7AF || b in 0x1100..0x11FF -> return "🇰🇷"
-                b in 0x0900..0x097F -> return "🇮🇳"
-                b in 0x0600..0x06FF -> return "🇸🇦"
-                b in 0x0041..0x024F -> return "🇬🇧"
-            }
-        }
-        return ""
     }
 
     private val listener = object : RecognitionListener {

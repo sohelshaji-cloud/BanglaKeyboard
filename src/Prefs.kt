@@ -86,10 +86,15 @@ class Prefs(ctx: Context) {
         get() = sp.getInt("fontScale", 100)
         set(v) { sp.edit().putInt("fontScale", v).apply() }
 
-    /** Voice typing: work out the spoken language instead of following the keyboard page. */
-    var voiceAuto: Boolean
-        get() = sp.getBoolean("voiceAuto", true)
-        set(v) { sp.edit().putBoolean("voiceAuto", v).apply() }
+    /** Voice typing: which language to dictate in — see Voice.MODE_*. */
+    var voiceMode: Int
+        get() = sp.getInt("voiceMode", Voice.MODE_PAGE)
+        set(v) { sp.edit().putInt("voiceMode", v).apply() }
+
+    /** The one language used when voiceMode is Voice.MODE_FIXED. */
+    var voiceLang: String
+        get() = sp.getString("voiceLang", "bn-BD") ?: "bn-BD"
+        set(v) { sp.edit().putString("voiceLang", v).apply() }
 
     /** Languages handed to the recogniser for automatic detection (comma separated BCP-47). */
     var voiceLangs: String

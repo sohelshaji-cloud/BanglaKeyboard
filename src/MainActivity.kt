@@ -46,6 +46,29 @@ class MainActivity : Activity() {
         return b
     }
 
+    /**
+     * Ask Gemini a tiny question with the key the user typed, so they find out whether
+     * the key actually works instead of guessing why voice correction does nothing.
+     */
+    private fun testKey(k: String, m: String) {
+        if (k.isBlank()) {
+            Toast.makeText(this, "আগে API কী বসান", Toast.LENGTH_LONG).show()
+            return
+        }
+        Toast.makeText(this, "যাচাই করা হচ্ছে…", Toast.LENGTH_SHORT).show()
+        Thread {
+            val msg = try {
+                val out = Gemini.fix(k, m, "hello wrld", "English")
+                if (out.isBlank()) "⚠️ কী ঠিক আছে, কিন্তু উত্তর এলো না" else "✅ API কী ঠিক আছে — $out"
+            } catch (e: ApiErr) {
+                e.msg
+            } catch (e: Exception) {
+                "⚠️ ইন্টারনেট নেই বা ত্রুটি"
+            }
+            runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
+        }.start()
+    }
+
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
         db = Db(this)
@@ -95,6 +118,13 @@ class MainActivity : Activity() {
             prefs.key = key.text.toString().trim()
             prefs.model = model.text.toString().trim().ifEmpty { "gemini-2.5-flash" }
             Toast.makeText(this, "সেভ হয়েছে", Toast.LENGTH_SHORT).show()
+        })
+        head.addView(btn("🔍 API কী যাচাই করুন") {
+            val k = key.text.toString().trim()
+            val m = model.text.toString().trim().ifEmpty { "gemini-2.5-flash" }
+            prefs.key = k
+            prefs.model = m
+            testKey(k, m)
         })
 
         q = EditText(this)
@@ -383,18 +413,43 @@ class MainActivity : Activity() {
         check("কোরিয়ান কী-তে ইংরেজি অক্ষরও দেখাও (q ㅂ)", { prefs.koLatin }, { prefs.koLatin = it })
 
         // ── ভয়েস টাইপিং ──────────────────────────────────────────
-        head("🎤 ভয়েস টাইপিং")
-        check("যে ভাষায় বলবেন সেই ভাষাতেই লিখবে (নিজে শনাক্ত করবে)",
-            { prefs.voiceAuto }, { prefs.voiceAuto = it })
-        note("অ্যান্ড্রয়েড ১৪ বা নতুন ফোনে এক বাক্যে ভাষা বদলালেও ধরে ফেলে। " +
-            "পুরোনো ফোনে ফোনের নিজের ভাষা ধরে — নিচে থেকে বেছে নিন কোন কোন ভাষা চিনবে।")
-        if (Build.VERSION.SDK_INT >= 34) {
-            note("✅ আপনার ফোন নিজে থেকে ভাষা শনাক্ত করতে পারে — অটো কাজ করবে।")
-        } else {
-            note("⚠️ আপনার ফোনে (Android ${Build.VERSION.SDK_INT}) অটো শনাক্তকরণ নেই। " +
-                "তাই ফোনের নিজের ভাষাতেই লিখবে — ফোনের ভাষা বাংলা হলে বাংলা, " +
-                "ইংরেজি হলে ইংরেজি।")
+        head("🎤 ভয়েস টাইপিং — কোন ভাষায় লিখবে")
+        val vmodes = listOf(
+            "কিবোর্ডের পাতা অনুযায়ী (সবচেয়ে নির্ভরযোগ্য)",
+            "ফোন নিজে শনাক্ত করবে",
+            "সবসময় একটি নির্দিষ্ট ভাষা")
+        val vrg = RadioGroup(this)
+        vrg.orientation = RadioGroup.VERTICAL
+        vmodes.forEachIndexed { i, n ->
+            val rb = RadioButton(this)
+            rb.id = 9100 + i
+            rb.text = n
+            rb.isChecked = prefs.voiceMode == i
+            rb.setOnClickListener { prefs.voiceMode = i }
+            vrg.addView(rb)
         }
+        col.addView(vrg)
+        note("১ = বাংলা পাতায় বাংলা, ইংরেজি পাতায় ইংরেজি। কোন পাতা খোলা আছে সেটাই ধরে নেয়, " +
+            "তাই কখনো উল্টাপাল্টা হবে না।")
+        if (Build.VERSION.SDK_INT >= 34) {
+            note("✅ আপনার ফোন নিজে থেকে ভাষা শনাক্ত করতে পারে — ২ নম্বরও কাজ করবে।")
+        } else {
+            note("⚠️ আপনার ফোনে (Android ${Build.VERSION.SDK_INT}) নিজে শনাক্ত করার সুবিধা নেই। " +
+                "২ নম্বর বেছে নিলেও নিরাপদে কিবোর্ডের পাতার ভাষাতেই লিখবে।")
+        }
+        note("৩ নম্বরের জন্য নিচে একটি ভাষা বেছে নিন:")
+        val frg = RadioGroup(this)
+        frg.orientation = RadioGroup.VERTICAL
+        KeyboardService.VOICE_LANGS.forEachIndexed { i, (tag, label) ->
+            val rb = RadioButton(this)
+            rb.id = 9200 + i
+            rb.text = "$label  ($tag)"
+            rb.isChecked = prefs.voiceLang == tag
+            rb.setOnClickListener { prefs.voiceLang = tag }
+            frg.addView(rb)
+        }
+        col.addView(frg)
+        note("২ নম্বরে (ফোন নিজে শনাক্ত) কোন কোন ভাষা চিনবে:")
         val chosen = prefs.voiceLangs.split(",").map { it.trim() }
             .filter { it.isNotEmpty() }.toMutableSet()
         KeyboardService.VOICE_LANGS.forEach { (tag, label) ->
